@@ -840,3 +840,12 @@ button.room-home.confirm #leave-label {
   justify-content: center;
   margin-top: 6px;
 }
+.invite-panel p:empty {
+  display: none;
+}
+.invite-panel p {
+  margin: 6px 0 0;
+}
+#welcome-invite {
+  margin-right: 6px;
+}
