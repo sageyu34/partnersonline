@@ -14,13 +14,28 @@ function newRoomCode() {
 // (its user agent has "PartnersApp") and every other device (iPhone, Windows, Mac...) play the site normally.
 // If no app has been published yet the site just works for everyone. Set the ANDROID_GATE variable to "off" to switch this off.
 const gatePage = () => new Response(
-  '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Install Partners</title>'
+  '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Partners for Android</title>'
   + '<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#06245c;color:#fff;font:18px system-ui,sans-serif;text-align:center;padding:24px;box-sizing:border-box">'
   + '<div style="max-width:420px"><h1 style="font-size:28px">Partners for Android</h1>'
-  + '<p style="opacity:.9">Your download is starting. When it finishes, tap it and choose <b>Install</b>. If Android asks, allow your browser to install apps.</p>'
-  + '<p><a href="/install" style="display:inline-block;background:#fff;color:#06245c;font-weight:700;text-decoration:none;padding:14px 26px;border-radius:12px">Download again</a></p>'
-  + '<p style="opacity:.7;font-size:15px">After installing, open <b>Partners</b> from your apps.</p></div>'
-  + '<script>setTimeout(function(){location.href="/install"},400)</script>',
+  + '<p id="msg" style="opacity:.9">Your download is starting. When it finishes, tap it and choose <b>Install</b>. If Android asks, allow your browser to install apps.</p>'
+  + '<p><a id="open" href="#" style="display:inline-block;background:#fff;color:#06245c;font-weight:700;text-decoration:none;padding:14px 26px;border-radius:12px;margin:4px">Open Partners</a>'
+  + '<a id="get" href="/install" style="display:inline-block;background:transparent;color:#fff;border:2px solid #fff;font-weight:700;text-decoration:none;padding:12px 24px;border-radius:12px;margin:4px">Download app</a></p>'
+  + '<p style="opacity:.7;font-size:15px">Already installed? Tap <b>Open Partners</b>. Otherwise install it, then open <b>Partners</b> from your apps.</p></div>'
+  + '<script>(function(){'
+  // Opening the installed app: an Android "intent" link aimed at the app itself. If the app is not installed, Chrome goes to /install instead.
+  + 'var open="intent://"+location.host+"/#Intent;scheme=https;package=online.partners.app;S.browser_fallback_url="+encodeURIComponent(location.origin+"/install")+";end";'
+  + 'document.getElementById("open").href=open;'
+  + 'var key="partnersAppRequested",seen=false;try{seen=localStorage.getItem(key)==="1"}catch(e){}'
+  + 'function mark(){try{localStorage.setItem(key,"1")}catch(e){}}'
+  + 'document.getElementById("get").addEventListener("click",mark);document.getElementById("open").addEventListener("click",mark);'
+  + 'if(seen){'
+  // This phone already got the app: try to open it, and do not download again unless asked.
+  + 'document.getElementById("msg").innerHTML="Opening Partners… If nothing happens, tap <b>Open Partners</b>.";'
+  + 'setTimeout(function(){location.href=open},300);'
+  + '}else{'
+  // First visit on this phone: start the download straight away.
+  + 'setTimeout(function(){mark();location.href="/install"},400);'
+  + '}})();</script>',
   { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } },
 );
 
