@@ -128,3 +128,10 @@ test('a −4 cannot go back past its base while one of your own marbles sits on 
   // The marble on the base itself can still back away from it.
   assert.deepEqual(opts(gameWith([0, 3, -1, -1]), 0, 'B').filter(move => move.i === 0)[0].path, [59, 58, 57, 56]);
 });
+
+test('a swap can trade two marbles of the same colour', () => {
+  const swaps = opts(gameWith([10, 20, -1, -1]), 0, 'X');
+  assert.equal(swaps.length, 1, 'the two yellow marbles can swap with each other');
+  assert.deepEqual(swaps[0].h, [0, 1]);
+  assert.deepEqual([swaps[0].Q[0][0], swaps[0].Q[0][1]], [20, 10]);
+});

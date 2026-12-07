@@ -49,3 +49,19 @@ test('the install link and update manifest are served from the site\'s files; ev
   assert.equal(await (await worker.fetch(new Request(`${base}/`), env)).text(), 'asset /');
   assert.equal((await worker.fetch(new Request(`${base}/api/nothing`), env)).status, 404);
 });
+
+test('an Android browser gets the app page, unless it opted into the web game with ?web=1', async () => {
+  const env = fakeEnv();
+  env.ASSETS.fetch = async request => new Response(`asset ${new URL(request.url).pathname}`);
+  const phone = { 'user-agent': 'Mozilla/5.0 (Linux; Android 14) Chrome/120', accept: 'text/html' };
+  const gated = await worker.fetch(new Request(`${base}/`, { headers: phone }), env);
+  assert.match(await gated.text(), /Partners for Android/);
+  const optIn = await worker.fetch(new Request(`${base}/?web=1&room=ABC`, { headers: phone, redirect: 'manual' }), env);
+  assert.equal(optIn.status, 302);
+  assert.equal(optIn.headers.get('location'), '/?room=ABC');
+  assert.match(optIn.headers.get('set-cookie'), /partners_web=1/);
+  const passed = await worker.fetch(new Request(`${base}/`, { headers: { ...phone, cookie: 'partners_web=1' } }), env);
+  assert.equal(await passed.text(), 'asset /');
+  const off = await worker.fetch(new Request(`${base}/?web=0`, { headers: phone }), env);
+  assert.match(off.headers.get('set-cookie'), /Max-Age=0/);
+});
