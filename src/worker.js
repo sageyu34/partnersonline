@@ -39,8 +39,14 @@ const gatePage = () => new Response(
   { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } },
 );
 
+// Developer bypass: open the site once with ?web=1 on an Android browser and it remembers (a cookie) that this browser may
+// play the web game. ?web=0 turns it back off.
+const WEB_COOKIE = 'partners_web=1';
+const hasWebPass = request => (request.headers.get('cookie') ?? '').split(/;\s*/).includes(WEB_COOKIE);
+
 async function wantsAndroidApp(request, env, url) {
   if (env.ANDROID_GATE === 'off' || !['GET', 'HEAD'].includes(request.method)) return false;
+  if (hasWebPass(request)) return false;
   if (url.pathname === '/install' || url.pathname.startsWith('/api/') || url.pathname.startsWith('/dl/')) return false;
   const agent = request.headers.get('user-agent') ?? '';
   if (!/Android/i.test(agent) || /PartnersApp\//.test(agent)) return false;
@@ -57,6 +63,16 @@ async function wantsAndroidApp(request, env, url) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const web = url.searchParams.get('web');
+    if ((web === '1' || web === '0') && request.method === 'GET') {
+      // remember (or forget) the bypass, then reload the same address without ?web
+      url.searchParams.delete('web');
+      return new Response(null, { status: 302, headers: {
+        location: url.pathname + url.search,
+        'set-cookie': `${WEB_COOKIE}; Path=/; Max-Age=${web === '1' ? 31536000 : 0}; Secure; SameSite=Lax`,
+        'cache-control': 'no-store',
+      } });
+    }
     if (await wantsAndroidApp(request, env, url)) return gatePage();
     if (url.pathname === '/install' || url.pathname === '/api/app/latest') {
       return createAppApi(path => env.ASSETS.fetch(new Request(new URL(path, url))))(request);
