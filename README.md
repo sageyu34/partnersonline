@@ -115,6 +115,7 @@ at Hard, and beats the original brain 63% (vs its Hard) and 67% (vs its Master).
 * **Publish a build:** `node scripts/release-android.mjs app-release.apk <versionCode> <versionName> "note"`, then `npm run deploy`.
   The script copies the APK to `public/app/Partners.apk` and writes `public/app/latest.json` (it must stay under 24 MB, and the
   version code must go up).
+* **Keyboard shortcuts (PC):** `1`–`4` pick a card (in the swap phase press it again, or Enter, to give it), then `1`–`4` pick one of your marbles (only valid ones respond). For a swap card, pick a marble, then `Tab` switches colour and `1`–`4` picks the marble to swap with. When one marble has several moves, `1`–`9` pick the move. `Esc` goes back; Enter confirms a split 7.
 * **Viewing the web game on Android (developer bypass):** Android browsers are sent to the app page. Open `https://<your-site>/?web=1` once in that browser and it sets a cookie that lets it play the site normally; `?web=0` removes it. Setting the `ANDROID_GATE` variable to `off` disables the redirect for everyone.
 * **`/install`** starts the download when tapped on an Android phone. **`/api/app/latest`** is the update manifest the app reads each
   time it opens (see `game/app-api.js`).
