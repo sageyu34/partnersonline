@@ -37,6 +37,10 @@ export function createAppApi(assets) {
         if (!release) return page('Partners', 'The app is not available to install yet.', 404);
         const android = /Android/i.test(request.headers.get('user-agent') ?? '') || url.searchParams.has('app');
         if (!android) return page('Partners for Android', 'Open this link on your Android phone to install the app.');
+        // Preferred: send the phone to the plain static file in public/dl/ (the site's own file server handles the transfer).
+        const file = typeof release.file === 'string' && /^[\w.-]{1,80}\.apk$/i.test(release.file) ? release.file : 'Partners.apk';
+        const direct = await assets(`/dl/${file}`);
+        if (direct.ok) return new Response(null, { status: 302, headers: { location: `/dl/${encodeURIComponent(file)}`, ...noStore } });
         const apk = await assets('/app/Partners.apk');
         if (!apk.ok) return page('Partners', 'The app is not available to install yet.', 404);
         const headers = { 'content-type': 'application/vnd.android.package-archive', 'content-disposition': 'attachment; filename="Partners.apk"', ...noStore };
