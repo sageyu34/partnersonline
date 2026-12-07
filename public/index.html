@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="dark">
+    <meta name="description" content="A four-seat team board game. Invite friends or play with bots.">
+    <title>Partners</title>
+    <link rel="icon" href="/assets/icon.webp">
+    <link rel="stylesheet" href="/styles.css">
+    <script type="module" src="/game/app.js"></script>
+  </head>
+  <body>
+    <main id="app">
+      <section id="welcome" class="welcome" aria-labelledby="title">
+        <img class="welcome-board" src="/assets/board.jpg" alt="" fetchpriority="high">
+        <div class="welcome-copy">
+          <p class="eyebrow"><span class="marbles" aria-hidden="true"><i></i><i></i><i></i><i></i></span> SAGE'S VERSION</p>
+          <h1 id="title">Partners</h1>
+          <p class="intro">Team up across the board. Get all eight of your team’s marbles home before the other pair.</p>
+          <button id="create" class="primary" type="button">Create a room <span aria-hidden="true">↗</span></button>
+          <form id="join">
+            <label for="invite">Already have an invite?</label>
+            <div class="join-controls">
+              <input id="invite" placeholder="Room code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" required>
+              <button type="submit">Join</button>
+            </div>
+          </form>
+          <p id="welcome-status" role="status" class="welcome-status">Invite friends or fill the empty seats with bots.</p>
+          <button id="welcome-sound" class="welcome-sound" type="button" aria-label="Game sound" aria-pressed="true" title="Mute game sound"><span id="sound-label">Sound on</span></button>
+          <noscript>Turn on JavaScript to play Partners.</noscript>
+        </div>
+      </section>
+      <section id="table" class="table" aria-label="Partners game room" hidden>
+        <header class="room-header">
+          <button id="leave" class="room-home" type="button" aria-label="Back to home"><span class="back-arrow" aria-hidden="true">‹</span><img src="/assets/icon.webp" alt="" width="30" height="30"> <span id="leave-label">Partners</span></button>
+          <div class="room-tools">
+            <button id="share" class="share" type="button"><span id="room-code"></span><span aria-hidden="true">↗</span><span class="sr-only">Copy room invite</span></button>
+            <button id="mic" class="sound-toggle mic-toggle" type="button" data-state="idle" aria-label="Join voice chat" title="Join voice chat" hidden>
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="9" y="3" width="6" height="11" rx="3"/>
+                <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>
+                <path class="mic-slash" d="M4 4l16 16"/>
+              </svg>
+            </button>
+            <button id="voice-more" class="sound-toggle" type="button" aria-label="Voice chat options" aria-expanded="false" title="Voice chat options" hidden>⋯</button>
+            <button id="sound" class="sound-toggle" type="button" aria-label="Game sound" aria-pressed="true" title="Mute game sound">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 9h4l5-4v14l-5-4H3z"/>
+                <path class="sound-waves" d="M16 9a4.2 4.2 0 0 1 0 6m2.5-8.5a7.8 7.8 0 0 1 0 11"/>
+                <path class="sound-muted" d="m16 10 4 4m0-4-4 4"/>
+              </svg>
+            </button>
+          </div>
+        </header>
+        <div id="voice-panel" class="voice-panel" hidden>
+          <p id="voice-status" role="status"></p>
+          <div class="voice-actions">
+            <button id="voice-leave" type="button">Leave voice</button>
+            <span id="voice-host" hidden>
+              <button id="voice-mute-all" type="button">Mute everyone</button>
+              <button id="voice-unmute-all" type="button">Unmute everyone</button>
+              <button id="voice-toggle" type="button">Turn voice off for the room</button>
+            </span>
+          </div>
+        </div>
+        <div class="row"><div id="p_TL"></div><div id="p_TR"></div></div>
+        <div id="bwrap">
+          <div id="bw"></div>
+          <div id="ov" class="ov" hidden></div>
+        </div>
+        <div class="row"><div id="p_BL"></div><div id="p_BR"></div></div>
+        <div class="dv">
+          <button id="last-move" class="rp" type="button" aria-label="Replay the last moves" title="Replay the last moves">↺</button>
+          <div id="st" class="pill" role="status"></div>
+          <div class="dk" aria-label="Cards left in deck"><img src="/assets/back.webp" alt=""><b id="dkn"></b></div>
+        </div>
+        <div id="ch" class="choices"></div>
+        <div id="hd" class="cards" aria-label="Your cards"></div>
+        <footer class="room-footer">
+          <span id="connection" role="status"></span>
+          <button id="reset" type="button" hidden>Reset game</button>
+        </footer>
+      </section>
+    </main>
+  </body>
+</html>

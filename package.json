@@ -1,0 +1,17 @@
+{
+  "name": "partners-game",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test",
+    "train": "node scripts/train.js",
+    "bench": "node scripts/bench.js"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

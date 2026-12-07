@@ -1,0 +1,757 @@
+import { createBoard } from './board.js';
+import { IMG } from './assets.js';
+import { autoMove, COL, lb, NM, opts, starter } from './rules.js';
+import { createVoice } from './voice.js';
+import { createLive } from './live.js';
+import { blobToBase64, downloadBlob, winImage } from './share.js';
+import { createSound, sentHome, snapshotSounds } from './sound.js';
+import { HAPTICS, inApp, notify, saveImage, setActive, setVoice, vibrate } from './native.js';
+
+const $ = id => document.getElementById(id);
+const escape = value => String(value).replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`);
+const SEATS = [0, 1, 2, 3];
+const LEVELS = ['Normal', 'Hard', 'Master', 'Adaptive', 'Crazy', 'Tactical'];
+const CODE_PATTERN = /^[2-9A-HJ-NP-Z]{10}$/;
+const board = createBoard();
+const sound = createSound();
+// The live connection: the server pushes every change, so the page only asks now and then as a safety net.
+const live = createLive({
+  onRoom: next => { if (next.code === code) accept(next); },
+  onVoice: message => voice.signal(message),
+  onChange: () => { if (code && !pending && !polling) schedulePoll(); },
+});
+const voice = createVoice({
+  endpoint: () => `/api/rooms/${code}`,
+  live: { isOpen: () => live.isOpen(), send: message => live.send(message) },
+  onChange: renderVoice,
+  onSpeaking: (seat, on) => document.querySelector(`.pl[data-seat="${seat}"]`)?.classList.toggle('talking', on),
+});
+
+let room = null;
+let code = normalizeCode(new URLSearchParams(location.search).get('room') ?? '');
+let pending = false;
+let polling = false;
+let pollTimer;
+let noticeTimer;
+let resetTimer;
+let level = 1;
+let name = '';
+let notice = '';
+let lobbyKey = '';
+let handKey = '';
+let lastDeal = -1;
+let selected = null;
+let pawn = null;
+let options = [];
+let choices = [];
+let replaying = false;
+let draft = null; // a 7 being spread over marbles on this screen only: { card, steps, pawns, r, used }
+let autoTimer;
+let session = 0; // bumps every time you leave a room, so answers still on their way from the old room are ignored
+let leaveTimer;
+
+function normalizeCode(input) {
+  return input.toUpperCase().replace(/[\s-]/g, '');
+}
+
+function roomURL(roomCode) {
+  const url = new URL('/', location.origin);
+  url.searchParams.set('room', roomCode);
+  return url;
+}
+
+async function request(roomCode, action) {
+  const path = `/api/rooms${roomCode ? `/${roomCode}` : ''}`;
+  const response = await fetch(path, action ? {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(action),
+  } : {});
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data) {
+    if (data?.room && data.room.code === code) accept(data.room);
+    throw Object.assign(new Error(data?.error ?? 'Could not connect to the room.'), { status: response.status });
+  }
+  return data;
+}
+
+function accept(next) {
+  if (room && next.version <= room.version) return;
+  const previous = room;
+  if (!room) level = next.game.lv;
+  if (next.game.phase !== 'swap' || next.selectedSwap !== null || room?.game.phase !== 'swap') clearSelection();
+  room = next;
+  code = room.code;
+  live.connect(code);
+  voice.sync(room);
+  $('welcome').hidden = true;
+  $('table').hidden = false;
+  $('room-code').textContent = code;
+  document.title = `${code} · Partners`;
+  if (replaying) return; // the replay repaints the table itself, then catches up with the live room
+  const timing = render(Boolean(previous && previous.version + 1 === next.version));
+  if (!previous) sound.play('join');
+  else for (const { cue, delay } of snapshotSounds(previous, next, timing)) sound.play(cue, delay);
+  if (previous) feedback(previous, next, timing);
+  if (previous && previous.version + 1 === next.version && next.game.motion?.type === 'swap') flash(`🔀 Swap! ${next.game.log.replace(/^[^:]+: SWAP – /, '')}`);
+  setActive(next.seat >= 0 && ['swap', 'play'].includes(next.game.phase));
+}
+
+/** Haptics for marbles sent home, and (inside the Android app, while it is in the background) turn alerts. */
+function feedback(previous, next, { arrival = 0 } = {}) {
+  const { game, seat } = next;
+  const before = previous.game;
+  const mine = id => seat >= 0 && Math.floor(id / 4) % 2 === seat % 2;
+  const sent = previous.version + 1 === next.version ? sentHome(previous, next) : [];
+  if (sent.length && !document.hidden) {
+    // Only when you or your partner lose a marble, and once it has actually landed back home.
+    if (sent.some(mine)) setTimeout(() => vibrate(HAPTICS.lost), arrival + 260);
+  }
+  if (!inApp || !document.hidden || seat < 0) return;
+  if (game.phase === 'over' && before.phase !== 'over') {
+    notify(seat % 2 === game.win ? 'You won! 🎉' : 'Game over', `${NM[game.win]} + ${NM[game.win + 2]} win.`, 'over');
+  } else if (game.phase === 'play' && game.turn === seat && (before.phase !== 'play' || before.turn !== seat)) {
+    notify('Your turn', game.log || 'It is your turn to play.', 'turn');
+  } else if (game.phase === 'swap' && before.phase !== 'swap') {
+    notify('New deal', 'Choose a card to give your partner.', 'swap');
+  } else if (sentHome(previous, next).some(mine)) {
+    notify('Marble sent home', game.log || 'One of your team’s marbles was sent home.', 'home');
+  }
+}
+
+// While the live connection is up, polling is only a safety net. Without it we ask every couple of seconds (a little faster
+// while a bot is about to move, because a bot only plays when somebody asks).
+function pollDelay() {
+  if (live.isOpen()) return document.hidden ? (inApp ? 15000 : 60000) : 30000;
+  if (document.hidden) return inApp ? 3500 : 6000;
+  return room?.botPending ? 900 : 2500;
+}
+
+function schedulePoll(delay) {
+  clearTimeout(pollTimer);
+  if (code) pollTimer = setTimeout(poll, delay ?? pollDelay());
+}
+
+async function poll() {
+  if (!code || pending || polling) return schedulePoll();
+  polling = true;
+  const mine = session;
+  let retry;
+  try {
+    const advance = room?.botPending && !live.isOpen(); // with the live connection the server moves the bots itself
+    const next = await request(code, advance ? { type: 'advance', version: room.version } : null);
+    if (mine !== session) return;
+    accept(next);
+    $('connection').textContent = '';
+  } catch (error) {
+    if (!room) {
+      $('welcome-status').textContent = error.message;
+      if (error.status === 404) {
+        sound.play('error');
+        code = '';
+      }
+    } else if (error.status !== 409) {
+      $('connection').textContent = 'Connection interrupted. Reconnecting…';
+      retry = 3500;
+    }
+  } finally {
+    polling = false;
+    if (mine === session) schedulePoll(retry);
+  }
+}
+
+async function send(type, details = {}) {
+  if (!room || pending) return;
+  pending = true;
+  const version = room.version;
+  const deal = room.game.deals;
+  const mine = session;
+  try {
+    try {
+      const next = await request(code, { type, version, ...details });
+      if (mine === session) accept(next);
+    } catch (error) {
+      const retrySwap = type === 'swap' && error.status === 409 && version < room.version &&
+        room.game.phase === 'swap' && room.game.deals === deal && room.selectedSwap === null;
+      if (!retrySwap) throw error;
+      const again = await request(code, { type, version: room.version, ...details });
+      if (mine === session) accept(again);
+    }
+    $('connection').textContent = '';
+  } catch (error) {
+    sound.play('error');
+    flash(error.message);
+  } finally {
+    if (mine === session) { pending = false; schedulePoll(); }
+  }
+}
+
+async function create() {
+  if (pending || polling) return;
+  sound.play('tap');
+  clearTimeout(pollTimer);
+  pending = true;
+  const mine = session;
+  $('create').disabled = true;
+  $('welcome-status').textContent = 'Creating your room…';
+  try {
+    const next = await request('', { type: 'create', version: 0 });
+    if (mine !== session) return;
+    history.pushState({ room: true }, '', roomURL(next.code)); // so the phone's back key leads home
+    accept(next);
+  } catch (error) {
+    sound.play('error');
+    $('welcome-status').textContent = error.message;
+  } finally {
+    $('create').disabled = false;
+    if (mine === session) { pending = false; if (room) schedulePoll(); }
+  }
+}
+
+const leaveLabel = () => $('leave-label');
+function resetLeaveButton() {
+  clearTimeout(leaveTimer);
+  leaveTimer = null;
+  $('leave').classList.remove('confirm');
+  leaveLabel().textContent = 'Partners';
+}
+
+/** Back to the home screen. In a running game it asks first (tap twice); a bot takes your seat so nobody is left waiting. */
+async function leave() {
+  if (!room && !code) return;
+  const midGame = room && room.seat >= 0 && ['swap', 'play'].includes(room.game.phase);
+  if (midGame && !leaveTimer) {
+    $('leave').classList.add('confirm');
+    leaveLabel().textContent = 'Leave game?';
+    leaveTimer = setTimeout(resetLeaveButton, 3500);
+    return;
+  }
+  resetLeaveButton();
+  voice.leave();
+  live.disconnect();
+  const gone = room, goneCode = code;
+  session++;
+  clearTimeout(pollTimer);
+  room = null; code = ''; pending = false; polling = false; replaying = false;
+  lobbyKey = ''; handKey = ''; lastDeal = -1;
+  clearSelection();
+  setActive(false);
+  history.replaceState(null, '', '/');
+  document.title = 'Partners';
+  $('table').hidden = true;
+  $('welcome').hidden = false;
+  $('invite').value = '';
+  $('welcome-status').textContent = 'You left the room. Create a new one or enter another code.';
+  if (gone && gone.seat >= 0) {
+    // tell the room, so a bot takes the seat (retry once if someone moved at the same moment)
+    try { await request(goneCode, { type: 'leave', version: gone.version }); } catch (error) {
+      if (error.status === 409) await request(goneCode, { type: 'leave', version: error.room?.version ?? (await request(goneCode)).version }).catch(() => {});
+    }
+  }
+}
+
+function clearSelection() {
+  draft = null;
+  selected = null;
+  pawn = null;
+  options = [];
+  choices = [];
+}
+
+function flash(message) {
+  notice = message;
+  clearTimeout(noticeTimer);
+  if (room) renderActions();
+  noticeTimer = setTimeout(() => {
+    notice = '';
+    if (room) renderActions();
+  }, 4200);
+}
+
+function play(move) {
+  if (pending || replaying || !options[move]) return;
+  send('play', { card: selected, move });
+}
+
+/** One tap on a marble/choice: a 7 is only drafted here until it is complete or confirmed; everything else is sent. */
+function choose(index) {
+  if (draft) stepDraft(index);
+  else play(index);
+}
+
+function stepDraft(index) {
+  const move = options[index];
+  if (!move || pending) return;
+  const { game, seat } = room;
+  draft.steps.push({ marble: move.h[0], n: move.n });
+  draft.pawns = move.Q;
+  draft.r -= move.n;
+  draft.used.push(move.h[0]);
+  choices = [];
+  board.render({ ...game, pawns: draft.pawns, lm: move.h, motion: { type: 'move', path: move.path } }, seat, true);
+  sound.play('split');
+  if (draft.r <= 0) {
+    send('split', { card: draft.card, steps: draft.steps }); // the last of the 7 is played: confirm automatically
+    return;
+  }
+  pawn = null;
+  options = opts({ pawns: draft.pawns, split: { r: draft.r, u: draft.used } }, seat, 'S');
+  renderActions();
+}
+
+function confirmDraft() {
+  if (!draft?.steps.length || pending) return;
+  sound.play('tap');
+  send('split', { card: draft.card, steps: draft.steps });
+}
+
+function cancelDraft() {
+  if (!draft?.steps.length) return;
+  const { game, seat } = room;
+  sound.play('tap');
+  draft = { card: draft.card, steps: [], pawns: game.pawns, r: 7, used: [] };
+  choices = [];
+  pawn = null;
+  board.render(game, seat, false);
+  options = opts(game, seat, 'S');
+  renderActions();
+}
+
+function pick(index) {
+  const { game, seat, selectedSwap } = room;
+  if (pending || replaying || seat < 0 || !game.hand[index]) return;
+  if (game.phase === 'swap') {
+    if (selectedSwap !== null) return;
+    sound.play('card');
+    if (selected === index) send('swap', { card: index });
+    else selected = index;
+    renderActions();
+    return;
+  }
+  if (game.phase !== 'play' || game.turn !== seat || game.split || Date.now() < board.animationUntil()) return;
+  sound.play('card');
+  if (selected === index) clearSelection();
+  else {
+    clearSelection();
+    selected = index;
+    const card = game.hand[index];
+    options = opts(game, seat, card);
+    const auto = autoMove(card, options);
+    if (auto >= 0) play(auto);
+    else if (!options.length) sound.play('error', 75);
+    else if (card === 'S') draft = { card: index, steps: [], pawns: game.pawns, r: 7, used: [] };
+  }
+  renderActions();
+}
+
+function pickPawn(id) {
+  const { game, seat } = room;
+  if (pending || replaying || game.phase !== 'play' || game.turn !== seat || Date.now() < board.animationUntil()) return;
+  if (!options.some(move => move.h.includes(id))) return;
+  sound.play('tap');
+  if (!game.split && game.hand[selected] === 'X') {
+    if (pawn === id) pawn = null;
+    else if (pawn === null && options.some(move => move.h.includes(id))) pawn = id;
+    else {
+      const index = options.findIndex(move => move.h.includes(pawn) && move.h.includes(id));
+      if (index >= 0) play(index);
+    }
+  } else {
+    const available = options.map((move, index) => ({ move, index })).filter(({ move }) => move.h[0] === id);
+    if (available.length === 1) choose(available[0].index);
+    else if (available.length > 1) choices = available;
+  }
+  renderActions();
+}
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+/** Saves a picture of the win screen (downloads it, or puts it in the gallery inside the Android app). */
+async function shareWin() {
+  if (!room || room.game.phase !== 'over') return;
+  const button = document.querySelector('[data-action="share"]');
+  if (button) button.disabled = true;
+  try {
+    const { game, seats } = room;
+    const label = seat => seats[seat]?.name ?? NM[seat];
+    const blob = await winImage({
+      svgElement: document.querySelector('#bw svg'),
+      win: game.win,
+      names: [NM[game.win], NM[game.win + 2]],
+      colors: COL,
+      seatNames: [0, 1, 2, 3].map(label),
+      deals: game.deals,
+    });
+    const filename = `Partners-${NM[game.win]}-${NM[game.win + 2]}-win.png`;
+    if (inApp && saveImage(filename, await blobToBase64(blob))) flash('Saved to your gallery (Pictures/Partners).');
+    else {
+      downloadBlob(blob, filename);
+      flash(`Saved ${filename}`);
+    }
+    sound.play('tap');
+  } catch {
+    sound.play('error');
+    flash('Could not make the picture. Try again.');
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+/** When only one card in hand can be played, pick it for the player (and play it if it has nothing to choose). */
+function scheduleAuto() {
+  clearTimeout(autoTimer);
+  const { game, seat } = room;
+  if (seat < 0 || game.phase !== 'play' || game.turn !== seat || game.split || selected !== null || draft || pending || replaying) return;
+  const playable = game.hand.map((card, index) => ({ index, moves: opts(game, seat, card) })).filter(entry => entry.moves.length);
+  if (playable.length !== 1) return;
+  const version = room.version;
+  autoTimer = setTimeout(() => {
+    if (!room || room.version !== version || selected !== null || draft || pending || replaying) return;
+    pick(playable[0].index);
+  }, Math.max(board.animationUntil() - Date.now(), 0) + 450);
+}
+
+/** Replays the last four plays on the board and centre pile. */
+async function replay() {
+  if (!room || replaying || pending) return;
+  const moves = (room.game.h ?? []).slice(-4);
+  if (!moves.length) {
+    sound.play('error');
+    flash('There are no moves to replay yet.');
+    return;
+  }
+  replaying = true;
+  clearSelection();
+  const button = $('last-move');
+  button.disabled = true;
+  sound.play('tap');
+  const { game, seat } = room;
+  const shown = [];
+  let id = 9000000;
+  try {
+    board.render({ ...game, pawns: moves[0].b, lm: [], motion: null, pl: [], phase: 'play', turn: moves[0].s }, seat, false);
+    flash(`Replaying the last ${moves.length} move${moves.length > 1 ? 's' : ''}…`);
+    await sleep(1000);
+    for (const move of moves) {
+      for (const card of move.c === 'drop' ? move.cs : [move.c]) shown.push({ c: card, k: move.s, id: id++ });
+      board.render({ ...game, pawns: move.a, lm: move.lm ?? [], motion: move.motion, pl: [...shown], phase: 'play', turn: move.s }, seat, true);
+      flash(move.log || `${NM[move.s]} played`);
+      await sleep(Math.max(board.animationUntil() - Date.now(), 0) + 1200);
+    }
+  } finally {
+    replaying = false;
+    button.disabled = false;
+    notice = '';
+    clearTimeout(noticeTimer);
+    render(false);
+  }
+}
+
+function renderPanels() {
+  const { game, seats, ready, seat } = room;
+  const corners = board.corners();
+  // Whoever plays first in this deal (the dealer rotates every third deal) wears the marker beside their name.
+  const opener = game.deals > 0 && ['swap', 'play', 'over'].includes(game.phase) ? starter(game.deals) : -1;
+  for (const index of SEATS) {
+    const corner = corners[index];
+    const panel = $(`p_${corner}`);
+    const player = seats[index];
+    const right = corner.endsWith('R');
+    const swapping = game.phase === 'swap';
+    const count = game.handCounts[index] - Number(swapping && ready[index]);
+    const isTurn = game.phase === 'play' && game.turn === index;
+    const cards = SEATS.map(card => `<i class="${card < count ? 'mc' : 'ms'}"></i>`);
+    if (swapping && ready[(index + 2) % 4]) cards.push('<i class="mc inc" title="Card from partner"></i>');
+    if (right) cards.reverse();
+    const marker = index === opener ? '<b class="ball" title="Starts this deal" aria-label="starts this deal" style="background:radial-gradient(circle at 35% 30%,#fff9,var(--seat) 60%)"></b>' : '';
+    const label = `<span class="nt">${escape(player?.name ?? NM[index])}${index === seat ? ' (you)' : ''}</span>`;
+    panel.dataset.seat = index;
+    panel.className = `pl ${right ? 'r' : 'l'}${isTurn ? ' tn' : ''}${voice.state().talking.includes(index) ? ' talking' : ''}`;
+    panel.style.setProperty('--seat', COL[index]);
+    panel.innerHTML = `<div class="seat-marker" aria-hidden="true">${NM[index][0]}</div><div class="pi"><div class="nm${index === seat ? ' you' : ''}">${right ? marker + label : label + marker}</div><div class="cr" aria-label="${count} cards">${cards.join('')}</div></div>`;
+  }
+}
+
+function renderHand() {
+  const { game, seat, selectedSwap, ready } = room;
+  const hand = $('hd');
+  const swapping = game.phase === 'swap';
+  hand.style.setProperty('--seat', seat >= 0 ? COL[seat] : '#06245c');
+  hand.className = `cards${seat >= 0 ? ' mine' : ''}${swapping && seat >= 0 && selectedSwap === null ? ' yel' : ''}`;
+  const key = JSON.stringify([game.phase, game.deals, seat, game.hand, selectedSwap, ready[(seat + 2) % 4]]);
+  if (key === handKey) return;
+  handKey = key;
+  hand.hidden = seat < 0 || !['play', 'swap'].includes(game.phase);
+  if (hand.hidden) {
+    if (game.phase === 'lobby') lastDeal = -1;
+    hand.replaceChildren();
+    return;
+  }
+  const newDeal = lastDeal !== game.deals;
+  lastDeal = game.deals;
+  const cards = game.hand.flatMap((card, index) => swapping && selectedSwap === index ? [] : [
+    `<button class="cd${newDeal ? ' deal' : ''}" type="button" data-card="${index}" style="--i:${index}" aria-label="${escape(lb(card))}"><img src="${IMG.cards[card]}" alt=""></button>`,
+  ]);
+  if (swapping && ready[(seat + 2) % 4]) cards.push(`<span class="cd inc"><img src="${IMG.back}" alt="Card from your partner"></span>`);
+  while (cards.length < 4) cards.push('<span class="cd es" aria-hidden="true"></span>');
+  hand.innerHTML = cards.join('');
+}
+
+function renderActions() {
+  const { game, seat, selectedSwap, seats } = room;
+  const mine = game.phase === 'play' && game.turn === seat;
+  const swapping = game.phase === 'swap';
+  const swapMarbles = !game.split && game.hand[selected] === 'X';
+  const targets = new Set();
+  if (mine) for (const move of options) {
+    if (!swapMarbles || pawn === null || move.h.includes(pawn)) for (const id of move.h) targets.add(id);
+  }
+  for (let id = 0; id < 16; id++) {
+    const marble = $(`mb${id}`);
+    marble.classList.toggle('on', targets.has(id));
+    marble.classList.toggle('lm', !targets.size && game.lm.includes(id));
+    marble.setAttribute('tabindex', targets.has(id) ? '0' : '-1');
+    marble.setAttribute('aria-disabled', String(!targets.has(id)));
+  }
+  for (const button of $('hd').querySelectorAll('button')) {
+    const active = selected === Number(button.dataset.card);
+    button.classList.toggle('on', active);
+    button.setAttribute('aria-pressed', String(active));
+    button.disabled = swapping ? selectedSwap !== null : !mine || Boolean(game.split) || Boolean(draft?.steps.length);
+  }
+
+  const noMove = mine && !game.split && game.hand.every(card => !opts(game, seat, card).length);
+  let message = 'Waiting for players';
+  if (game.phase === 'over') message = 'Game over';
+  if (swapping) message = seat < 0 ? 'Players are swapping cards' : selectedSwap !== null ? 'Waiting for the others…' : selected === null ? 'Choose a card for your partner' : 'Tap again to give this card';
+  if (game.phase === 'play') {
+    if (!mine) message = `${seats[game.turn]?.name ?? NM[game.turn]} is playing`;
+    else if (draft) message = draft.steps.length ? `Split 7 · ${draft.r} left – next marble, or Confirm / Cancel` : 'Split 7 – select a marble';
+    else if (game.split) message = `Split 7 · ${game.split.r} steps left`;
+    else if (noMove) message = 'No legal move – your hand is dropped automatically';
+    else if (selected === null) message = 'Select a card';
+    else if (!options.length) message = 'No legal move with that card';
+    else if (swapMarbles) message = pawn === null ? 'Select two marbles' : 'Select the second marble';
+    else message = 'Select a marble';
+  }
+  const text = notice || message;
+  if ($('st').textContent !== text) $('st').textContent = text;
+  $('dkn').textContent = game.deckCount;
+
+  let buttons = '';
+  if (mine && choices.length) buttons = choices.map(({ move, index }) => `<button type="button" data-move="${index}">${escape(move.lab.replace(/^\S+ /, ''))}</button>`).join('');
+  if (mine && draft?.steps.length) buttons += '<button type="button" data-action="split-confirm">Confirm</button><button type="button" data-action="split-cancel">Cancel</button>';
+  if (swapping && selected !== null && selectedSwap === null && seat >= 0) buttons = '<button type="button" data-action="swap">Give card to partner</button>';
+  if ($('ch').innerHTML !== buttons) $('ch').innerHTML = buttons;
+}
+
+function renderVoice(state) {
+  setVoice(state.joined);
+  if (!room) return;
+  const seated = room.seat >= 0;
+  const mic = $('mic');
+  mic.hidden = !seated;
+  $('voice-more').hidden = !seated;
+  if (!seated) {
+    $('voice-panel').hidden = true;
+    return;
+  }
+  const mode = !state.enabled ? 'off' : !state.joined ? 'idle' : state.locked ? 'locked' : state.muted ? 'muted' : 'live';
+  const label = {
+    off: 'Voice chat is turned off by the host',
+    idle: 'Join voice chat',
+    locked: 'The host has muted everyone',
+    muted: 'Unmute your microphone',
+    live: 'Mute your microphone',
+  }[mode];
+  mic.dataset.state = mode;
+  mic.setAttribute('aria-label', label);
+  mic.title = label;
+  const names = state.connected.map(seat => room.seats[seat]?.name ?? NM[seat]);
+  let status = state.error || (!state.enabled ? 'The host has turned voice chat off.'
+    : !state.joined ? 'Voice chat is off for you. Tap the microphone to join.'
+    : `${state.locked ? 'Muted by the host. ' : state.muted ? 'You are muted. ' : 'Your microphone is on. '}${names.length ? `Talking with ${names.join(', ')}.` : 'Waiting for others to join voice…'}`);
+  if (state.connecting.length) status += ' Connecting…';
+  $('voice-status').textContent = status;
+  $('voice-leave').hidden = !state.joined;
+  $('voice-host').hidden = !room.host;
+  $('voice-toggle').textContent = room.voice.on ? 'Turn voice off for the room' : 'Turn voice on for the room';
+  $('voice-mute-all').disabled = room.voice.muted;
+  $('voice-unmute-all').disabled = !room.voice.muted;
+  for (const seat of [0, 1, 2, 3]) document.querySelector(`.pl[data-seat="${seat}"]`)?.classList.toggle('talking', state.talking.includes(seat));
+}
+
+function renderLobby() {
+  const { game, seats, seat, host } = room;
+  const key = JSON.stringify([game.phase, game.win, seats, seat, host, level]);
+  if (key === lobbyKey) return;
+  lobbyKey = key;
+  const overlay = $('ov');
+  overlay.hidden = !['lobby', 'over'].includes(game.phase);
+  if (overlay.hidden) {
+    overlay.replaceChildren();
+    return;
+  }
+  if (game.phase === 'over') {
+    overlay.innerHTML = `<div class="box"><p class="eyebrow">Game over</p><h2>${NM[game.win]} + ${NM[game.win + 2]} win!</h2><div class="win-actions"><button type="button" data-action="share">Share</button>${host ? '<button type="button" data-action="reset">Play again</button>' : ''}</div>${host ? '' : '<p>The host can start another round.</p>'}</div>`;
+    return;
+  }
+  const nameInput = $('player-name');
+  const caret = document.activeElement === nameInput ? nameInput?.selectionStart : null;
+  const availability = SEATS.map(index => {
+    const player = seats[index];
+    const ownSeat = seat === index;
+    return `<button type="button" class="seat" data-seat="${index}" ${player && !player.bot && !ownSeat ? 'disabled' : ''} style="--seat:${COL[index]}"><strong>${NM[index]}</strong><small>${ownSeat ? 'Your seat' : player?.bot ? 'Bot · take seat' : escape(player?.name ?? 'Open seat')}</small></button>`;
+  }).join('');
+  overlay.innerHTML = `<div class="box lobby"><p class="eyebrow">Room lobby</p><h2>Pick your seat</h2><p class="teams">Yellow + Blue <span>vs.</span> Green + Red</p>
+    <label class="sr-only" for="player-name">Your name</label><input id="player-name" placeholder="Your name" autocomplete="nickname" maxlength="14" value="${escape(name || seats[seat]?.name || '')}">
+    <div class="seat-grid">${availability}</div>
+    ${host ? `<div class="lv">Bot level: ${LEVELS.map((label, index) => `<button type="button" data-level="${index}" class="${level === index ? 'sel' : ''}" aria-pressed="${level === index}">${label}</button>`).join('')}</div>
+    <div class="lobby-actions"><button type="button" data-action="fill" ${seats.every(Boolean) ? 'disabled' : ''}>Fill with bots</button><button class="primary" type="button" data-action="start" ${seats.every(Boolean) && seat >= 0 ? '' : 'disabled'}>Start game</button></div>` : '<p class="teams">Waiting for the host to start.</p>'}</div>`;
+  if (caret !== null) {
+    $('player-name').focus();
+    $('player-name').setSelectionRange(caret, caret);
+  }
+}
+
+function render(sequential) {
+  const { game, seat, host } = room;
+  if (game.phase === 'play' && game.turn === seat && game.split) options = opts(game, seat, 'S');
+  const timing = board.render(game, seat, sequential);
+  renderPanels();
+  renderLobby();
+  renderHand();
+  renderActions();
+  scheduleAuto();
+  $('reset').hidden = !host || game.phase === 'lobby' || game.phase === 'over';
+  return timing;
+}
+
+$('table').addEventListener('click', event => {
+  if (!room || !(event.target instanceof Element)) return;
+  const item = event.target.closest('[data-seat],[data-level],[data-card],[data-pawn],[data-move],[data-action]');
+  if (!item) return;
+  const data = item.dataset;
+  if (data.seat !== undefined) send('sit', { seat: Number(data.seat), name: $('player-name').value });
+  if (data.level !== undefined) {
+    sound.play('tap');
+    level = Number(data.level);
+    renderLobby();
+    $('ov').querySelector(`[data-level="${level}"]`)?.focus();
+  }
+  if (data.card !== undefined) pick(Number(data.card));
+  if (data.pawn !== undefined) pickPawn(Number(data.pawn));
+  if (data.move !== undefined) {
+    sound.play('tap');
+    choose(Number(data.move));
+  }
+  if (data.action === 'share') shareWin();
+  if (data.action === 'split-confirm') confirmDraft();
+  if (data.action === 'split-cancel') cancelDraft();
+  if (data.action === 'start') send('start', { level });
+  if (data.action === 'swap') send('swap', { card: selected });
+  if (['fill', 'pass', 'reset'].includes(data.action)) send(data.action);
+});
+$('table').addEventListener('keydown', event => {
+  if (!(event.target instanceof Element) || !['Enter', ' '].includes(event.key)) return;
+  const marble = event.target.closest('[data-pawn][tabindex="0"]');
+  if (!marble) return;
+  event.preventDefault();
+  pickPawn(Number(marble.dataset.pawn));
+});
+$('table').addEventListener('input', event => {
+  if (event.target.id === 'player-name') name = event.target.value;
+});
+$('last-move').addEventListener('click', replay);
+$('mic').addEventListener('click', async () => {
+  const state = voice.state();
+  if (!state.enabled) return flash('The host has turned voice chat off.');
+  sound.play('tap');
+  if (!state.joined) await voice.join();
+  else if (state.locked) flash('The host has muted everyone.');
+  else voice.toggleMute();
+});
+$('voice-more').addEventListener('click', () => {
+  const panel = $('voice-panel');
+  panel.hidden = !panel.hidden;
+  $('voice-more').setAttribute('aria-expanded', String(!panel.hidden));
+  sound.play('tap');
+});
+$('voice-leave').addEventListener('click', () => { sound.play('tap'); voice.leave(); });
+$('voice-mute-all').addEventListener('click', () => { sound.play('tap'); send('voice', { muted: true }); });
+$('voice-unmute-all').addEventListener('click', () => { sound.play('tap'); send('voice', { muted: false }); });
+$('voice-toggle').addEventListener('click', () => { sound.play('tap'); send('voice', { on: !room.voice.on }); });
+addEventListener('pagehide', () => voice.leave(false));
+$('reset').addEventListener('click', () => {
+  sound.play('tap');
+  if (resetTimer) {
+    clearTimeout(resetTimer);
+    resetTimer = null;
+    $('reset').textContent = 'Reset game';
+    send('reset');
+    return;
+  }
+  $('reset').textContent = 'Confirm reset';
+  resetTimer = setTimeout(() => {
+    resetTimer = null;
+    $('reset').textContent = 'Reset game';
+  }, 4000);
+});
+$('share').addEventListener('click', async () => {
+  sound.play('tap');
+  try {
+    await navigator.clipboard.writeText(roomURL(code).href);
+    flash('Invite link copied.');
+  } catch {
+    flash(`Share this room code: ${code}`);
+  }
+});
+$('create').addEventListener('click', create);
+$('join').addEventListener('submit', event => {
+  event.preventDefault();
+  if (pending || polling) return;
+  const nextCode = normalizeCode($('invite').value);
+  if (!CODE_PATTERN.test(nextCode)) {
+    sound.play('error');
+    $('welcome-status').textContent = 'Enter the 10-character room code.';
+    return;
+  }
+  sound.play('tap');
+  clearTimeout(pollTimer);
+  code = nextCode;
+  history.pushState({ room: true }, '', roomURL(code));
+  $('welcome-status').textContent = 'Opening your room…';
+  poll();
+});
+document.addEventListener('click', () => sound.unlock(), true);
+document.addEventListener('keydown', event => {
+  if (!event.repeat && (event.key === 'Enter' || event.key === ' ')) sound.unlock();
+}, true);
+const soundButtons = [$('welcome-sound'), $('sound')];
+for (const button of soundButtons) button.addEventListener('click', () => {
+  const enabled = !sound.enabled();
+  sound.setEnabled(enabled);
+  for (const control of soundButtons) {
+    control.setAttribute('aria-pressed', String(enabled));
+    control.title = enabled ? 'Mute game sound' : 'Unmute game sound';
+  }
+  $('sound-label').textContent = enabled ? 'Sound on' : 'Sound off';
+  if (enabled) sound.play('tap');
+});
+$('leave').addEventListener('click', () => { sound.play('tap'); leave(); });
+// the phone's back key / browser back: ask first when a game is running, otherwise go home
+window.addEventListener('popstate', () => {
+  if (!code) return;
+  if (room && room.seat >= 0 && ['swap', 'play'].includes(room.game.phase) && !leaveTimer) history.pushState({ room: true }, '', roomURL(code));
+  leave();
+});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && code) live.ensure();
+  if (!document.hidden && code && !pending) schedulePoll(0);
+});
+if (CODE_PATTERN.test(code)) {
+  $('invite').value = code;
+  $('welcome-status').textContent = 'Opening your room…';
+  poll();
+} else if (code) {
+  $('welcome-status').textContent = 'That room code is not valid.';
+  code = '';
+}
