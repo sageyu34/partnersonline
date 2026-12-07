@@ -695,14 +695,52 @@ $('reset').addEventListener('click', () => {
     $('reset').textContent = 'Reset game';
   }, 4000);
 });
-$('share').addEventListener('click', async () => {
-  sound.play('tap');
+const PARTNERS_LINK = 'https://tinyurl.com/partnersbysage';
+
+/** Copies text to the clipboard. Falls back to a hidden text box for browsers/WebViews without navigator.clipboard. */
+async function copyText(text) {
   try {
-    await navigator.clipboard.writeText(roomURL(code).href);
-    flash('Invite link copied.');
+    await navigator.clipboard.writeText(text);
+    return true;
   } catch {
-    flash(`Share this room code: ${code}`);
+    const box = document.createElement('textarea');
+    box.value = text;
+    box.setAttribute('readonly', '');
+    box.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    document.body.append(box);
+    box.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { /* ignore */ }
+    box.remove();
+    return ok;
   }
+}
+
+let inviteTimer;
+function inviteMessage(text) {
+  $('invite-status').textContent = text;
+  clearTimeout(inviteTimer);
+  inviteTimer = setTimeout(() => { $('invite-status').textContent = ''; }, 3500);
+}
+
+$('share').addEventListener('click', () => {
+  const panel = $('invite-panel');
+  panel.hidden = !panel.hidden;
+  $('share').setAttribute('aria-expanded', String(!panel.hidden));
+  $('invite-status').textContent = '';
+  sound.play('tap');
+});
+$('invite-room').addEventListener('click', async () => {
+  sound.play('tap');
+  inviteMessage(await copyText(code) ? `Room code copied: ${code}` : `Room code: ${code}`);
+});
+$('invite-app').addEventListener('click', async () => {
+  sound.play('tap');
+  inviteMessage(await copyText(PARTNERS_LINK) ? 'Partners link copied.' : PARTNERS_LINK);
+});
+$('welcome-invite').addEventListener('click', async () => {
+  sound.play('tap');
+  $('welcome-status').textContent = await copyText(PARTNERS_LINK) ? 'Partners link copied. Send it to your friends.' : PARTNERS_LINK;
 });
 $('create').addEventListener('click', create);
 $('join').addEventListener('submit', event => {
