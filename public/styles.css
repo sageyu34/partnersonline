@@ -849,3 +849,20 @@ button.room-home.confirm #leave-label {
 #welcome-invite {
   margin-right: 6px;
 }
+
+.welcome .resume {
+  margin: 0 0 10px;
+  background: #7fd99a;
+  border-color: #b8f0c8;
+}
+.welcome .resume:hover:not(:disabled) {
+  background: #9be8b2;
+}
+.welcome .resume[hidden] {
+  display: none;
+}
+#resume-code {
+  font-size: 0.74rem;
+  letter-spacing: 0.08em;
+  opacity: 0.75;
+}
