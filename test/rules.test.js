@@ -114,3 +114,17 @@ test('two or more marbles together are a barricade: nothing can land on it, pass
   const own = gameWith([13, 18, -1, -1]);
   assert.equal(firstMarble(own, '5')[0].Q[0][0], 18, 'your own marbles can still stack on each other');
 });
+
+test('a −4 cannot go back past its base while one of your own marbles sits on that base; it can stop on it from 4 away', () => {
+  // Nothing of yours on the base: from 2 it crosses and ends on the other side.
+  assert.deepEqual(firstMarble(gameWith([2, -1, -1, -1]), 'B')[0].path, [1, 0, 59, 58]);
+  // Your own marble on the base blocks the crossing from 1, 2 and 3 steps out...
+  for (const start of [1, 2, 3]) assert.deepEqual(firstMarble(gameWith([start, 0, -1, -1]), 'B'), [], `from ${start}`);
+  // ...but from exactly 4 away the −4 simply lands on the base.
+  assert.deepEqual(firstMarble(gameWith([4, 0, -1, -1]), 'B')[0].path, [3, 2, 1, 0]);
+  // Another player's marble on your base square (seat 1's 45, seat 2's 30) does not block it.
+  assert.deepEqual(firstMarble(gameWith([2, -1, -1, -1], [45, -1, -1, -1]), 'B')[0].path, [1, 0, 59, 58]);
+  assert.deepEqual(firstMarble(gameWith([2, -1, -1, -1], [-1, -1, -1, -1], [30, -1, -1, -1]), 'B')[0].path, [1, 0, 59, 58]);
+  // The marble on the base itself can still back away from it.
+  assert.deepEqual(opts(gameWith([0, 3, -1, -1]), 0, 'B').filter(move => move.i === 0)[0].path, [59, 58, 57, 56]);
+});
