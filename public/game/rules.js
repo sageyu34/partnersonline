@@ -84,6 +84,8 @@ function travel(pawns, seat, marble, distance) {
       if (pawns[seat].includes(position)) return null;
     } else if (step < steps) {
       const square = rg(seat, position);
+      // A −4 may go back past its own base, but not while one of the player's own marbles is sitting on that base square.
+      if (distance < 0 && position === 0 && occ(pawns, square).some(([owner]) => owner === seat)) return null;
       if (occ(pawns, square).length >= 2) return null;
       if (pawns.some((row, otherSeat) => otherSeat !== seat && square === Q * otherSeat && row.includes(0))) return null;
     }
