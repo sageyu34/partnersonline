@@ -7,6 +7,28 @@ const SLOW_POLL_MS = 20000;
 const HELLO_MS = 5000;
 const STALE_MS = 16000;
 const SPEAKING_LEVEL = 0.035;
+const VOICE_BITRATE = 32000; // bits per second: plenty for speech, and three calls per phone add up on mobile data
+
+/**
+ * Tunes the Opus line of a session description for speech: mono, forward error correction (survives packet loss),
+ * silence suppression (DTX: a quiet player sends almost nothing) and a bitrate ceiling. These describe what this side
+ * will receive, so each phone asks the others for exactly that. If anything looks unfamiliar the description is kept as is.
+ */
+export function tuneOpus(sdp) {
+  try {
+    const type = /^a=rtpmap:(\d+) opus\/48000\/2/m.exec(sdp)?.[1];
+    if (!type) return sdp;
+    const wanted = { stereo: 0, 'sprop-stereo': 0, useinbandfec: 1, usedtx: 1, maxaveragebitrate: VOICE_BITRATE };
+    const line = new RegExp(`^a=fmtp:${type} (.*)$`, 'm');
+    const found = line.exec(sdp);
+    if (!found) return sdp.replace(new RegExp(`^(a=rtpmap:${type} .*)$`, 'm'), `$1\r\na=fmtp:${type} ${Object.entries(wanted).map(([k, v]) => `${k}=${v}`).join(';')}`);
+    const settings = new Map(found[1].split(';').filter(Boolean).map(item => item.split('=')));
+    for (const [key, value] of Object.entries(wanted)) settings.set(key, String(value));
+    return sdp.replace(line, `a=fmtp:${type} ${[...settings].map(([k, v]) => `${k}=${v}`).join(';')}`);
+  } catch {
+    return sdp;
+  }
+}
 
 export function createVoice({ endpoint, live = null, onChange = () => {}, onSpeaking = () => {} }) {
   let joined = false;
@@ -63,7 +85,7 @@ export function createVoice({ endpoint, live = null, onChange = () => {}, onSpea
       audioContext ??= new (globalThis.AudioContext ?? globalThis.webkitAudioContext)();
       audioContext.resume?.();
       const analyser = audioContext.createAnalyser();
-      analyser.fftSize = 512;
+      analyser.fftSize = 256;
       audioContext.createMediaStreamSource(mediaStream).connect(analyser);
       return { seat, analyser, data: new Uint8Array(analyser.fftSize) };
     } catch {
@@ -74,6 +96,7 @@ export function createVoice({ endpoint, live = null, onChange = () => {}, onSpea
   function startMeters() {
     clearInterval(levelTimer);
     levelTimer = setInterval(() => {
+      if (document.hidden) return; // nobody is looking at the speaking rings, so skip the work
       let dirty = false;
       for (const [seat, meter] of meters) {
         meter.analyser.getByteTimeDomainData(meter.data);
@@ -112,7 +135,17 @@ export function createVoice({ endpoint, live = null, onChange = () => {}, onSpea
     document.body.append(audio);
     const peer = { pc, audio, queued: [], state: 'connecting' };
     peers.set(seat, peer);
-    for (const track of stream.getTracks()) pc.addTrack(track, stream);
+    for (const track of stream.getTracks()) {
+      const sender = pc.addTrack(track, stream);
+      try {
+        const parameters = sender?.getParameters?.();
+        if (parameters) {
+          parameters.encodings = parameters.encodings?.length ? parameters.encodings : [{}];
+          parameters.encodings[0].maxBitrate = VOICE_BITRATE;
+          sender.setParameters(parameters).catch(() => {});
+        }
+      } catch { /* the bitrate ceiling is optional */ }
+    }
     pc.onicecandidate = ({ candidate }) => candidate && post('ice', seat, candidate.toJSON());
     pc.ontrack = ({ streams }) => {
       audio.srcObject = streams[0];
@@ -133,8 +166,9 @@ export function createVoice({ endpoint, live = null, onChange = () => {}, onSpea
   async function offerTo(seat) {
     const peer = peers.get(seat) ?? makePeer(seat);
     const offer = await peer.pc.createOffer();
-    await peer.pc.setLocalDescription(offer);
-    await post('offer', seat, { type: offer.type, sdp: offer.sdp });
+    const description = { type: offer.type, sdp: tuneOpus(offer.sdp) };
+    await peer.pc.setLocalDescription(description);
+    await post('offer', seat, description);
   }
 
   async function handle({ from, kind, data }) {
@@ -150,8 +184,9 @@ export function createVoice({ endpoint, live = null, onChange = () => {}, onSpea
       await peer.pc.setRemoteDescription(data);
       for (const candidate of peer.queued.splice(0)) await peer.pc.addIceCandidate(candidate).catch(() => {});
       const answer = await peer.pc.createAnswer();
-      await peer.pc.setLocalDescription(answer);
-      await post('answer', from, { type: answer.type, sdp: answer.sdp });
+      const description = { type: answer.type, sdp: tuneOpus(answer.sdp) };
+      await peer.pc.setLocalDescription(description);
+      await post('answer', from, description);
     } else if (kind === 'answer') {
       const peer = peers.get(from);
       if (peer && peer.pc.signalingState === 'have-local-offer') {
@@ -196,7 +231,7 @@ export function createVoice({ endpoint, live = null, onChange = () => {}, onSpea
       return;
     }
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     } catch (failure) {
       error = failure?.name === 'NotAllowedError' ? 'Microphone is blocked. Allow it in your browser or app settings.' : 'No microphone found.';
       changed();
@@ -229,6 +264,8 @@ export function createVoice({ endpoint, live = null, onChange = () => {}, onSpea
     for (const track of stream?.getTracks() ?? []) track.stop();
     stream = null;
     meters.clear();
+    audioContext?.close?.().catch?.(() => {});
+    audioContext = undefined;
     if (speaking.delete(me)) onSpeaking(me, false);
     speaking.clear();
     changed();
