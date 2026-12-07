@@ -50,6 +50,21 @@ let autoTimer;
 let session = 0; // bumps every time you leave a room, so answers still on their way from the old room are ignored
 let leaveTimer;
 
+const RESUME_KEY = 'partners.resume';
+function savedRoom() {
+  try { return normalizeCode(localStorage.getItem(RESUME_KEY) ?? ''); } catch { return ''; }
+}
+function saveRoom(roomCode) {
+  try { roomCode ? localStorage.setItem(RESUME_KEY, roomCode) : localStorage.removeItem(RESUME_KEY); } catch { /* storage unavailable */ }
+}
+/** Shows "Resume game" on the home screen while the last room you sat in is still going. */
+function showResume() {
+  const saved = savedRoom();
+  const button = $('resume');
+  button.hidden = !CODE_PATTERN.test(saved) || Boolean(code);
+  $('resume-code').textContent = saved;
+}
+
 function normalizeCode(input) {
   return input.toUpperCase().replace(/[\s-]/g, '');
 }
@@ -80,6 +95,7 @@ function accept(next) {
   if (next.game.phase !== 'swap' || next.selectedSwap !== null || room?.game.phase !== 'swap') clearSelection();
   room = next;
   code = room.code;
+  saveRoom(room.seat >= 0 && room.game.phase !== 'over' ? code : savedRoom() === code ? '' : savedRoom());
   live.connect(code);
   voice.sync(room);
   $('welcome').hidden = true;
@@ -146,7 +162,9 @@ async function poll() {
       $('welcome-status').textContent = error.message;
       if (error.status === 404) {
         sound.play('error');
+        if (savedRoom() === code) saveRoom('');
         code = '';
+        showResume();
       }
     } else if (error.status !== 409) {
       $('connection').textContent = 'Connection interrupted. Reconnecting…';
@@ -234,6 +252,8 @@ async function leave() {
   lobbyKey = ''; handKey = ''; lastDeal = -1;
   clearSelection();
   setActive(false);
+  saveRoom('');
+  showResume();
   history.replaceState(null, '', '/');
   document.title = 'Partners';
   $('table').hidden = true;
@@ -743,6 +763,17 @@ $('welcome-invite').addEventListener('click', async () => {
   $('welcome-status').textContent = await copyText(PARTNERS_LINK) ? 'Partners link copied. Send it to your friends.' : PARTNERS_LINK;
 });
 $('create').addEventListener('click', create);
+$('resume').addEventListener('click', () => {
+  const saved = savedRoom();
+  if (pending || polling || !CODE_PATTERN.test(saved)) return;
+  sound.play('tap');
+  clearTimeout(pollTimer);
+  code = saved;
+  history.pushState({ room: true }, '', roomURL(code));
+  $('resume').hidden = true;
+  $('welcome-status').textContent = 'Resuming your game…';
+  poll();
+});
 $('join').addEventListener('submit', event => {
   event.preventDefault();
   if (pending || polling) return;
@@ -792,4 +823,11 @@ if (CODE_PATTERN.test(code)) {
 } else if (code) {
   $('welcome-status').textContent = 'That room code is not valid.';
   code = '';
+} else if (CODE_PATTERN.test(savedRoom())) {
+  // the app was closed mid-game: go straight back to the table (leaving on purpose clears the saved code)
+  code = savedRoom();
+  history.replaceState({ room: true }, '', roomURL(code));
+  $('welcome-status').textContent = 'Resuming your game…';
+  poll();
 }
+showResume();
