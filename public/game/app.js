@@ -42,6 +42,8 @@ let handKey = '';
 let lastDeal = -1;
 let selected = null;
 let pawn = null;
+let kbSeat = -1; // which colour the number keys 1-4 pick marbles from (Tab switches it)
+let kbAdvance = false;
 let options = [];
 let choices = [];
 let replaying = false;
@@ -269,6 +271,7 @@ async function leave() {
 }
 
 function clearSelection() {
+  kbSeat = -1;
   draft = null;
   selected = null;
   pawn = null;
@@ -368,8 +371,8 @@ function pickPawn(id) {
   if (!options.some(move => move.h.includes(id))) return;
   sound.play('tap');
   if (!game.split && game.hand[selected] === 'X') {
-    if (pawn === id) pawn = null;
-    else if (pawn === null && options.some(move => move.h.includes(id))) pawn = id;
+    if (pawn === id) { pawn = null; kbSeat = -1; }
+    else if (pawn === null && options.some(move => move.h.includes(id))) { pawn = id; kbAdvance = true; }
     else {
       const index = options.findIndex(move => move.h.includes(pawn) && move.h.includes(id));
       if (index >= 0) play(index);
@@ -508,11 +511,29 @@ function renderHand() {
   const newDeal = lastDeal !== game.deals;
   lastDeal = game.deals;
   const cards = game.hand.flatMap((card, index) => swapping && selectedSwap === index ? [] : [
-    `<button class="cd${newDeal ? ' deal' : ''}" type="button" data-card="${index}" style="--i:${index}" aria-label="${escape(lb(card))}"><img src="${IMG.cards[card]}" alt=""></button>`,
+    `<button class="cd${newDeal ? ' deal' : ''}" type="button" data-card="${index}" data-key="${index + 1}" style="--i:${index}" aria-label="${escape(lb(card))}"><img src="${IMG.cards[card]}" alt=""></button>`,
   ]);
   if (swapping && ready[(seat + 2) % 4]) cards.push(`<span class="cd inc"><img src="${IMG.back}" alt="Card from your partner"></span>`);
   while (cards.length < 4) cards.push('<span class="cd es" aria-hidden="true"></span>');
   hand.innerHTML = cards.join('');
+}
+
+/** Marbles that can be picked right now (for a swap, narrowed to the first marble once it is chosen). */
+function currentTargets() {
+  const { game, seat } = room;
+  const targets = new Set();
+  if (game.phase !== 'play' || game.turn !== seat) return targets;
+  const swapMarbles = !game.split && game.hand[selected] === 'X';
+  for (const move of options) {
+    if (!swapMarbles || pawn === null || move.h.includes(pawn)) for (const id of move.h) targets.add(id);
+  }
+  return targets;
+}
+
+/** Colours that have a pickable marble, starting with your own, so Tab cycles you -> next player -> ... */
+function keyColours(targets) {
+  const seat = Math.max(room.seat, 0);
+  return [...new Set([...targets].map(id => id >> 2))].sort((a, b) => ((a - seat + 4) % 4) - ((b - seat + 4) % 4));
 }
 
 function renderActions() {
@@ -520,13 +541,19 @@ function renderActions() {
   const mine = game.phase === 'play' && game.turn === seat;
   const swapping = game.phase === 'swap';
   const swapMarbles = !game.split && game.hand[selected] === 'X';
-  const targets = new Set();
-  if (mine) for (const move of options) {
-    if (!swapMarbles || pawn === null || move.h.includes(pawn)) for (const id of move.h) targets.add(id);
+  const targets = currentTargets();
+  const colours = keyColours(targets);
+  if (kbAdvance && pawn !== null) {
+    // after the first marble of a swap, the number keys move on to the next colour (Tab still switches)
+    const next = colours.find(colour => colour !== pawn >> 2);
+    if (next !== undefined) kbSeat = next;
   }
+  kbAdvance = false;
+  if (!colours.includes(kbSeat)) kbSeat = colours[0] ?? -1;
   for (let id = 0; id < 16; id++) {
     const marble = $(`mb${id}`);
     marble.classList.toggle('on', targets.has(id));
+    marble.classList.toggle('kbk', targets.has(id) && id >> 2 === kbSeat);
     marble.classList.toggle('lm', !targets.size && game.lm.includes(id));
     marble.setAttribute('tabindex', targets.has(id) ? '0' : '-1');
     marble.setAttribute('aria-disabled', String(!targets.has(id)));
@@ -552,12 +579,13 @@ function renderActions() {
     else if (swapMarbles) message = pawn === null ? 'Select two marbles' : 'Select the second marble';
     else message = 'Select a marble';
   }
+  if (mine && colours.length > 1 && document.documentElement.classList.contains('kb')) message += ` · Tab: colour (${NM[kbSeat]})`;
   const text = notice || message;
   if ($('st').textContent !== text) $('st').textContent = text;
   $('dkn').textContent = game.deckCount;
 
   let buttons = '';
-  if (mine && choices.length) buttons = choices.map(({ move, index }) => `<button type="button" data-move="${index}">${escape(move.lab.replace(/^\S+ /, ''))}</button>`).join('');
+  if (mine && choices.length) buttons = choices.map(({ move, index }, position) => `<button type="button" data-move="${index}"><span class="kk">${position + 1}</span>${escape(move.lab.replace(/^\S+ /, ''))}</button>`).join('');
   if (mine && draft?.steps.length) buttons += '<button type="button" data-action="split-confirm">Confirm</button><button type="button" data-action="split-cancel">Cancel</button>';
   if (swapping && selected !== null && selectedSwap === null && seat >= 0) buttons = '<button type="button" data-action="swap">Give card to partner</button>';
   if ($('ch').innerHTML !== buttons) $('ch').innerHTML = buttons;
@@ -789,6 +817,59 @@ $('join').addEventListener('submit', event => {
   history.pushState({ room: true }, '', roomURL(code));
   $('welcome-status').textContent = 'Opening your room…';
   poll();
+});
+// Keyboard (Windows/PC): 1-4 pick cards, then marbles; Tab switches colour for a swap; Esc steps back.
+const fineInput = matchMedia('(hover: hover) and (pointer: fine)');
+const markKeyboard = () => document.documentElement.classList.add('kb');
+if (fineInput.matches) markKeyboard();
+document.addEventListener('keydown', event => {
+  if (!room || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return;
+  const { game, seat } = room;
+  if (seat < 0 || !['swap', 'play'].includes(game.phase)) return;
+  const digit = /^[1-9]$/.test(event.key) ? Number(event.key) : 0;
+  if (!digit && !['Tab', 'Escape', 'Enter'].includes(event.key)) return;
+  if (pending || replaying) return;
+  if (digit || event.key === 'Tab') markKeyboard();
+  const mine = game.phase === 'play' && game.turn === seat;
+
+  if (event.key === 'Escape') {
+    if (!mine || game.split || selected === null) return;
+    event.preventDefault();
+    if (draft?.steps.length) cancelDraft();
+    else { sound.play('tap'); clearSelection(); renderActions(); }
+    return;
+  }
+  if (event.key === 'Enter') {
+    if (event.target !== document.body) return; // on a focused button/marble Enter already does its own thing
+    if (mine && draft?.steps.length) { event.preventDefault(); confirmDraft(); }
+    else if (game.phase === 'swap' && selected !== null && room.selectedSwap === null) { event.preventDefault(); send('swap', { card: selected }); }
+    return;
+  }
+
+  const targets = mine ? currentTargets() : new Set();
+  if (event.key === 'Tab') {
+    const colours = keyColours(targets);
+    if (colours.length < 2) return; // nothing to switch: Tab keeps its normal job
+    event.preventDefault();
+    const at = Math.max(colours.indexOf(kbSeat), 0);
+    kbSeat = colours[(at + (event.shiftKey ? colours.length - 1 : 1)) % colours.length];
+    sound.play('tap');
+    renderActions();
+    return;
+  }
+
+  event.preventDefault();
+  if (mine && choices.length) { // one marble with several ways to move: the numbers pick the way
+    if (choices[digit - 1]) { sound.play('tap'); choose(choices[digit - 1].index); }
+    return;
+  }
+  if (mine && targets.size && (selected !== null || game.split || draft)) { // pick a marble of the shown colour
+    const id = kbSeat * 4 + digit - 1;
+    if (digit <= 4 && targets.has(id)) pickPawn(id);
+    return;
+  }
+  if (digit <= 4 && game.hand[digit - 1]) pick(digit - 1); // otherwise the numbers pick cards
 });
 document.addEventListener('click', () => sound.unlock(), true);
 document.addEventListener('keydown', event => {

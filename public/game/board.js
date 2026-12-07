@@ -77,7 +77,7 @@ export function createBoard() {
       const k = id >> 2,
         c = COL[k],
         dk = mixc(c, 0, 0.55);
-      h += `<g class="mb" id="mb${id}" data-pawn="${id}" role="button" aria-label="${NM[k]} marble ${(id & 3) + 1}" tabindex="-1" style="transform:translate(0px,0px)"><circle r="26" fill="transparent"/><circle class="hl" r="22" fill="none" stroke="#fff" stroke-width="5"/><circle class="tr" r="22" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="7 5"/><ellipse cx="3" cy="5" rx="15" ry="13" fill="#0008"/><circle r="15" fill="url(#g${k})" stroke="${dk}" stroke-width="1.3"/><ellipse cx="-5" cy="-6" rx="5.5" ry="3" fill="#fff" opacity=".85" transform="rotate(-35 -5 -6)"/></g>`;
+      h += `<g class="mb" id="mb${id}" data-pawn="${id}" role="button" aria-label="${NM[k]} marble ${(id & 3) + 1}" tabindex="-1" style="transform:translate(0px,0px)"><circle r="26" fill="transparent"/><circle class="hl" r="22" fill="none" stroke="#fff" stroke-width="5"/><circle class="tr" r="22" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="7 5"/><ellipse cx="3" cy="5" rx="15" ry="13" fill="#0008"/><circle r="15" fill="url(#g${k})" stroke="${dk}" stroke-width="1.3"/><ellipse cx="-5" cy="-6" rx="5.5" ry="3" fill="#fff" opacity=".85" transform="rotate(-35 -5 -6)"/><text class="kbn" y="7" text-anchor="middle" font-size="21" font-weight="800" fill="#fff" stroke="#000" stroke-width="4" paint-order="stroke" pointer-events="none">${(id & 3) + 1}</text></g>`;
     }
     $('bw').innerHTML = h + '</svg><div id="pile"></div>';
     previous = [];
