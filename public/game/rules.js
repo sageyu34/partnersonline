@@ -125,7 +125,6 @@ export function opts(s, m, c) {
     );
     swappable.forEach((first, index) =>
       swappable.slice(index + 1).forEach(second => {
-        if (first.seat === second.seat) return;
         const swapped = clone(P);
         swapped[first.seat][first.marble] = trackOffset(first.seat, second.square);
         swapped[second.seat][second.marble] = trackOffset(second.seat, first.square);
