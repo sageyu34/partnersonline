@@ -5,6 +5,24 @@ import { roomView } from '../game/room.js';
 const VOICE_KINDS = ['hello', 'offer', 'answer', 'ice', 'bye'];
 const IDLE_MS = 14 * 24 * 60 * 60 * 1000; // a room nobody touches for two weeks is deleted
 const MAX_SOCKETS = 40;
+// Cloudflare Realtime TURN: short-lived credentials, cached for an hour (they last a day). Set TURN_KEY_ID (var) and TURN_KEY_API_TOKEN (secret).
+let turnCache = { servers: null, at: 0 };
+async function cloudflareIce(env) {
+  const id = env?.TURN_KEY_ID;
+  const token = env?.TURN_KEY_API_TOKEN;
+  if (!id || !token) return null;
+  if (turnCache.servers && Date.now() - turnCache.at < 60 * 60 * 1000) return turnCache.servers;
+  const response = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${id}/credentials/generate-ice-servers`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ ttl: 86400 }),
+  });
+  if (!response.ok) { console.error('Partners TURN credentials failed', response.status); return null; }
+  const { iceServers } = await response.json();
+  if (!Array.isArray(iceServers) || !iceServers.length) return null;
+  turnCache = { servers: iceServers, at: Date.now() };
+  return iceServers;
+}
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'private, no-store' } });
 
 /**
@@ -32,6 +50,7 @@ export class Room {
         newCode: () => this.pendingCode,
         onUpdate: row => this.afterWrite(row),
         iceEnv: () => env?.PARTNERS_ICE_SERVERS,
+        iceResolver: () => cloudflareIce(env),
       },
     );
   }
