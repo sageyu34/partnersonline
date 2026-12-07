@@ -4,5 +4,6 @@
   "releaseNotes": [],
   "mandatory": false,
   "sha256": "2cf8c66f73c791159faac8c611f0243c9298b3cdd6f8ae0eda01cf4e27c6565c",
-  "size": 198341
+  "size": 198341,
+  "file": "app-release.apk"
 }
