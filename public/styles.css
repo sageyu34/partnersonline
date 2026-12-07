@@ -866,3 +866,33 @@ button.room-home.confirm #leave-label {
   letter-spacing: 0.08em;
   opacity: 0.75;
 }
+
+/* keyboard shortcuts (shown on devices with a mouse/keyboard): numbers on cards, marbles and choices */
+.mb .kbn { display: none; }
+.kb .mb.kbk .kbn { display: block; }
+.cd { position: relative; }
+.kb .cd[data-key]:not(:disabled)::after {
+  content: attr(data-key);
+  position: absolute;
+  left: 50%;
+  bottom: -9px;
+  transform: translateX(-50%);
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: #fff;
+  color: #06245c;
+  font: 800 0.8rem/1.3 system-ui, sans-serif;
+  box-shadow: 0 1px 4px #0008;
+  pointer-events: none;
+}
+.kk { display: none; }
+.kb .kk {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: #fff;
+  color: #06245c;
+  font-weight: 800;
+}
