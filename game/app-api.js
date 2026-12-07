@@ -40,9 +40,10 @@ export function createAppApi(assets) {
         const apk = await assets('/app/Partners.apk');
         if (!apk.ok) return page('Partners', 'The app is not available to install yet.', 404);
         const headers = { 'content-type': 'application/vnd.android.package-archive', 'content-disposition': 'attachment; filename="Partners.apk"', ...noStore };
-        const length = release.size ? String(release.size) : apk.headers.get('content-length'); // the manifest's size is the real file size; a header copied from a re-encoded body can be wrong and make the phone's download fail
-        if (length) headers['content-length'] = length;
-        return new Response(request.method === 'HEAD' ? null : apk.body, { headers });
+        // Read the file fully so Content-Length is exactly the bytes sent (a mismatch makes the phone's download fail).
+        const bytes = await apk.arrayBuffer();
+        headers['content-length'] = String(bytes.byteLength);
+        return new Response(request.method === 'HEAD' ? null : bytes, { headers });
       }
 
       if (url.pathname === '/api/app/latest') {
