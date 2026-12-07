@@ -10,12 +10,44 @@ function newRoomCode() {
   return Array.from(crypto.getRandomValues(new Uint8Array(10)), byte => ROOM_ALPHABET_CHARS[byte % ROOM_ALPHABET_CHARS.length]).join('');
 }
 
+// Android browsers get the app instead of the web game: the page starts the download straight away. The installed app
+// (its user agent has "PartnersApp") and every other device (iPhone, Windows, Mac...) play the site normally.
+// If no app has been published yet the site just works for everyone. Set the ANDROID_GATE variable to "off" to switch this off.
+const gatePage = () => new Response(
+  '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Install Partners</title>'
+  + '<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#06245c;color:#fff;font:18px system-ui,sans-serif;text-align:center;padding:24px;box-sizing:border-box">'
+  + '<div style="max-width:420px"><h1 style="font-size:28px">Partners for Android</h1>'
+  + '<p style="opacity:.9">Your download is starting. When it finishes, tap it and choose <b>Install</b>. If Android asks, allow your browser to install apps.</p>'
+  + '<p><a href="/install" style="display:inline-block;background:#fff;color:#06245c;font-weight:700;text-decoration:none;padding:14px 26px;border-radius:12px">Download again</a></p>'
+  + '<p style="opacity:.7;font-size:15px">After installing, open <b>Partners</b> from your apps.</p></div>'
+  + '<script>setTimeout(function(){location.href="/install"},400)</script>',
+  { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } },
+);
+
+async function wantsAndroidApp(request, env, url) {
+  if (env.ANDROID_GATE === 'off' || !['GET', 'HEAD'].includes(request.method)) return false;
+  if (url.pathname === '/install' || url.pathname.startsWith('/api/') || url.pathname.startsWith('/dl/')) return false;
+  const agent = request.headers.get('user-agent') ?? '';
+  if (!/Android/i.test(agent) || /PartnersApp\//.test(agent)) return false;
+  const page = request.headers.get('sec-fetch-dest') === 'document' || (request.headers.get('accept') ?? '').includes('text/html');
+  if (!page) return false;
+  try {
+    const release = await env.ASSETS.fetch(new Request(new URL('/app/latest.json', url)));
+    return release.ok;
+  } catch {
+    return false;
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (await wantsAndroidApp(request, env, url)) return gatePage();
     if (url.pathname === '/install' || url.pathname === '/api/app/latest') {
       return createAppApi(path => env.ASSETS.fetch(new Request(new URL(path, url))))(request);
     }
+    // The app build and its manifest are only ever served through /install and /api/app/latest, never by file path.
+    if (url.pathname === '/app' || url.pathname.startsWith('/app/')) return notFound();
     const match = url.pathname.match(ROOM_PATH);
     if (!match) return url.pathname.startsWith('/api/') ? notFound() : env.ASSETS.fetch(request);
 
