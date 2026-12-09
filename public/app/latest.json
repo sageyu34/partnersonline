@@ -1,9 +1,0 @@
-{
-  "versionCode": 2,
-  "versionName": "1.1",
-  "releaseNotes": ["Added Google Sign-in and Leaderboard"],
-  "mandatory": true,
-  "sha256": "2cf8c66f73c791159faac8c611f0243c9298b3cdd6f8ae0eda01cf4e27c6565c",
-  "size": 631355,
-  "file": "app-release.apk"
-}
