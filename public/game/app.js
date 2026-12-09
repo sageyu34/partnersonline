@@ -53,7 +53,7 @@ let autoTimer;
 let session = 0; // bumps every time you leave a room, so answers still on their way from the old room are ignored
 let leaveTimer;
 
-import { ask, refreshAccount, signedIn } from './account.js';
+import { ask, playable, refreshAccount, signedIn } from './account.js';
 
 const RESUME_KEY = 'partners.resume';
 function savedRoom() {
@@ -66,7 +66,7 @@ function saveRoom(roomCode) {
 function showResume() {
   const saved = savedRoom();
   const button = $('resume');
-  button.hidden = !CODE_PATTERN.test(saved) || Boolean(code);
+  button.hidden = !playable() || !CODE_PATTERN.test(saved) || Boolean(code);
   $('resume-code').textContent = saved;
 }
 
@@ -86,6 +86,10 @@ async function request(roomCode, action) {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(action),
   } : {});
   const data = await response.json().catch(() => null);
+  if (response.status === 401 && data?.signinRequired) {
+    await refreshAccount(); // the home screen then asks for sign-in again (see the partners:account listener)
+    throw Object.assign(new Error(data.error), { status: 401 });
+  }
   if (!response.ok || !data) {
     if (data?.room && data.room.code === code) accept(data.room);
     throw Object.assign(new Error(data?.error ?? 'Could not connect to the room.'), { status: response.status });
@@ -1037,7 +1041,30 @@ $('ch').addEventListener('click', event => {
 });
 $('save-game').addEventListener('click', () => { sound.play('tap'); saveGame(); });
 document.addEventListener('partners:replay', event => watch(event.detail));
-document.addEventListener('partners:account', () => { if (room) { lobbyKey = ''; renderLobby(); updateSaveButton(); } });
+document.addEventListener('partners:account', () => {
+  if (!playable()) { if (begun && (room || code)) signedOut(); return; } // before start-up an invite link in the address is kept for after sign-in
+  begin();
+  showResume();
+  if (room) { lobbyKey = ''; renderLobby(); updateSaveButton(); }
+});
+
+/** Signed out (the login ended or was revoked) while on a room: back to the home screen, where sign-in is asked for. */
+function signedOut() {
+  if (room) room = { ...room, seat: -1 }; // nothing to tell the room: it would not answer us now
+  live.disconnect();
+  voice.leave();
+  session++;
+  clearTimeout(pollTimer);
+  room = null; code = ''; pending = false; polling = false; replaying = false;
+  lobbyKey = ''; handKey = ''; lastDeal = -1;
+  clearSelection();
+  setActive(false);
+  history.replaceState(null, '', '/');
+  document.title = 'Partners';
+  $('table').hidden = true;
+  $('welcome').hidden = false;
+  $('invite').value = '';
+}
 
 document.addEventListener('click', () => sound.unlock(), true);
 document.addEventListener('keydown', event => {
@@ -1065,6 +1092,14 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && code) live.ensure();
   if (!document.hidden && code && !pending) schedulePoll(0);
 });
+// Opening an invite link or going back to a game waits until the player is signed in (begin() runs from the account listener).
+let begun = false;
+function begin() {
+  if (begun) return;
+  begun = true;
+  startUp();
+}
+function startUp() {
 if (CODE_PATTERN.test(code)) {
   $('invite').value = code;
   $('welcome-status').textContent = 'Opening your room…';
@@ -1080,3 +1115,4 @@ if (CODE_PATTERN.test(code)) {
   poll();
 }
 showResume();
+}

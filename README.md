@@ -126,7 +126,9 @@ at Hard, and beats the original brain 63% (vs its Hard) and 67% (vs its Master).
 
 ## Google sign-in and leaderboards
 
-Everything stays hidden until a Google client id is set, so the game works as before without it.
+**Sign-in is required to play.** Once a Google client id is set (and the `Stats` object exists), the home screen shows only the sign-in until the player is signed in: no *Create a room*, no room code box, no *Resume*, no leaderboards. The server enforces it too: every `/api/rooms/...` request (create, join, watch, WebSocket, voice) and the leaderboard answer `401 {signinRequired: true}` without a valid login, so an old page or a script cannot get around the screen. Suspending an account or signing out cuts it off within 30 seconds. Without a client id nothing could sign in, so the game stays open; `REQUIRE_SIGNIN` = `off` in `vars` switches the requirement off.
+
+**Old app versions are locked out.** The app now reports `PartnersApp/<name> PartnersBuild/<code>` in its user agent. When the published release (`public/app/latest.json`) is marked `mandatory`, any app with a lower build (including every app from before this existed) gets an "Update Partners" page and `426` from the API, while `/install`, `/dl/` and `/api/app/latest` keep working so it can update. `MIN_APP_BUILD` in `vars` can raise the minimum by hand. Publish with `--mandatory` to turn this on.
 
 1. In Google Cloud Console (APIs & Services → Credentials) create an **OAuth client ID** of type *Web application*. Under *Authorised JavaScript origins* add your site's address (for example `https://partnersonline.<you>.workers.dev`).
 2. Put that client id in `wrangler.jsonc` under `vars` → `GOOGLE_CLIENT_ID` and push. (Set it in the file, not the dashboard: the file overrides dashboard variables on each deploy.) The first deploy also creates the `Stats` Durable Object that stores accounts and results.

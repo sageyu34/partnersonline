@@ -1,5 +1,5 @@
-// Google sign-in, rename, the leaderboards and the saved game. Everything here stays hidden until the server says
-// sign-in is set up (a GOOGLE_CLIENT_ID in wrangler.jsonc), so the game works exactly as before without it.
+// Google sign-in, rename, the leaderboards and the saved game. When sign-in is set up (a GOOGLE_CLIENT_ID in wrangler.jsonc)
+// nothing can be started or joined until the player has signed in; without a client id the game works as it always did.
 import { googleSignIn, inApp } from './native.js';
 
 const $ = id => document.getElementById(id);
@@ -10,6 +10,10 @@ const NOTES = {
   bots: 'You and a bot partner against two bots (the only human at the table). Wins / games at each bot level.',
 };
 let clientId = '';
+let required = false;
+let loaded = false;
+let failed = false;
+let retryTimer;
 let user = null;
 let save = null;
 let notice = '';
@@ -21,6 +25,11 @@ let board = null;
 let opener = null;
 
 export const signedIn = () => Boolean(user);
+/** True once the server has answered and this person may play: signed in, or sign-in is not set up on this server. */
+export const playable = () => loaded && (!required || Boolean(user));
+
+const DEFAULT_STATUS = 'Invite friends or fill the empty seats with bots.';
+const LOCKED_STATUS = ['Loading…', 'Sign in with Google to play.', 'Could not reach Partners. Trying again…'];
 
 async function api(path, body) {
   const response = await fetch(path, body === undefined
@@ -37,12 +46,23 @@ function render() {
   const banner = $('notice');
   banner.textContent = notice;
   banner.hidden = !notice;
+  // Nothing to start or join until we know who this is: the buttons stay hidden until sign-in is done.
+  const open = playable();
+  $('create').hidden = !open;
+  $('join').hidden = !open;
+  $('lb-open').hidden = !user;
+  const status = $('welcome-status');
+  if (!open) status.textContent = failed ? LOCKED_STATUS[2] : loaded ? LOCKED_STATUS[1] : LOCKED_STATUS[0];
+  else if (!status.textContent || LOCKED_STATUS.includes(status.textContent)) status.textContent = DEFAULT_STATUS;
   $('account').hidden = !clientId;
-  if (!clientId) return;
+  if (!clientId) {
+    document.dispatchEvent(new CustomEvent('partners:account'));
+    return;
+  }
   $('admin-link').hidden = !isAdmin;
   $('account-line').textContent = user
     ? `Signed in as ${user.name}. Your wins count on the leaderboards.`
-    : 'Sign in with Google to get on the leaderboards.';
+    : 'Sign in with Google to play Partners.';
   $('signout').hidden = !user;
   $('rename').hidden = !user;
   if (!user) $('rename-form').hidden = true;
@@ -64,12 +84,18 @@ export async function refreshAccount() {
   try {
     const me = await api('/api/me');
     clientId = me.googleClientId;
+    required = Boolean(me.signInRequired && me.googleClientId);
     user = me.user;
     save = me.save;
     notice = me.notice ?? '';
     isAdmin = Boolean(me.user?.admin);
+    loaded = true;
+    failed = false;
   } catch {
-    /* sign-in is optional: the game works without it */
+    // Unknown is not "signed in": stay locked and ask again shortly.
+    failed = !loaded;
+    clearTimeout(retryTimer);
+    if (!loaded) retryTimer = setTimeout(refreshAccount, 4000);
   }
   render();
 }
@@ -132,6 +158,7 @@ async function signIn(credential) {
     await api('/api/auth/google', { credential });
     say('');
     await refreshAccount();
+    if (!user) say('Sign-in did not go through. Try again.');
   } catch (error) {
     say(error.message);
   }
@@ -272,5 +299,5 @@ for (const button of document.querySelectorAll('[data-lb-tab]')) {
   button.addEventListener('click', () => { tab = button.dataset.lbTab; drawBoard(); });
 }
 
-// Not awaited at the top level: the game must start even if this request is slow.
+// Not awaited at the top level: the page paints first; the Create and Join buttons appear once this answers.
 refreshAccount();

@@ -77,22 +77,22 @@
           <h1 id="title">Partners</h1>
           <p class="intro">Team up across the board. Get all eight of your team’s marbles home before the other pair.</p>
           <p id="notice" class="notice" role="status" hidden></p>
-          <button id="create" class="primary" type="button">Create a room <span aria-hidden="true">↗</span></button>
+          <button id="create" class="primary" type="button" hidden>Create a room <span aria-hidden="true">↗</span></button>
           <button id="resume" class="primary resume" type="button" hidden>Resume game <span id="resume-code" aria-hidden="true"></span></button>
-          <form id="join">
+          <form id="join" hidden>
             <label for="invite">Already have an invite?</label>
             <div class="join-controls">
               <input id="invite" placeholder="Room code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" required>
               <button type="submit">Join</button>
             </div>
           </form>
-          <p id="welcome-status" role="status" class="welcome-status">Invite friends or fill the empty seats with bots.</p>
+          <p id="welcome-status" role="status" class="welcome-status">Loading…</p>
           <div id="account" class="account" hidden>
             <p id="account-line" class="account-line"></p>
             <div id="g-btn" class="g-btn"></div>
             <button id="app-signin" class="welcome-sound google-app" type="button" hidden>Sign in with Google</button>
             <button id="replay-open" class="welcome-sound replay-open" type="button" hidden></button>
-            <button id="lb-open" class="welcome-sound" type="button">Leaderboards</button>
+            <button id="lb-open" class="welcome-sound" type="button" hidden>Leaderboards</button>
             <button id="rename" class="welcome-sound" type="button" hidden>Rename</button>
             <a id="admin-link" class="welcome-sound" href="/admin" hidden>Admin panel</a>
             <button id="signout" class="welcome-sound" type="button" hidden>Sign out</button>

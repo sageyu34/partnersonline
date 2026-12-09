@@ -1,5 +1,6 @@
 import { adminEmails, cleanName, hashToken, newSessionToken, sessionCookie, sessionToken, verifyGoogleToken } from '../game/accounts.js';
 import { accountOf, limited, statsCall } from './stats-client.js';
+import { forgetSignedIn, signInNeeded, signInRequired } from './access.js';
 
 const headers = { 'cache-control': 'private, no-store' };
 const reply = (data, status = 200, extra = {}) => Response.json(data, { status, headers: { ...headers, ...extra } });
@@ -19,13 +20,14 @@ export async function handleAuth(request, env, url, { verify = verifyGoogleToken
     if (pathname === '/api/me') {
       const token = sessionToken(request);
       const me = await statsCall(env, '/me', { hash: token ? await hashToken(token) : '' });
-      return reply({ googleClientId: env.STATS ? clientId : '', user: me?.account && { name: me.account.name, admin: me.account.admin }, save: me?.save ?? null, notice: me?.notice ?? '' });
+      return reply({ googleClientId: env.STATS ? clientId : '', signInRequired: signInRequired(env), user: me?.account && { name: me.account.name, admin: me.account.admin }, save: me?.save ?? null, notice: me?.notice ?? '' });
     }
     const account = await accountOf(env, request);
     if (pathname === '/api/save') {
       if (!account) return reply({ error: 'Sign in with Google to see your saved game.' }, 401);
       return reply({ save: await statsCall(env, '/loadsave', { account: account.id }) });
     }
+    if (!account && signInRequired(env)) return signInNeeded();
     return reply((await statsCall(env, '/leaderboard', { me: account?.id })) ?? { singles: [], pairs: [], bots: {} });
   }
 
@@ -37,6 +39,7 @@ export async function handleAuth(request, env, url, { verify = verifyGoogleToken
   if (pathname === '/api/auth/logout') {
     const token = sessionToken(request);
     if (token) await statsCall(env, '/logout', { hash: await hashToken(token) });
+    await forgetSignedIn(request);
     return reply({ ok: true }, 200, { 'set-cookie': sessionCookie('0'.repeat(64), { secure, maxAge: 0 }) });
   }
 

@@ -85,7 +85,7 @@ test('sign in, see who you are, sign out', async () => {
   const handle = (request) => handleAuth(request, env, new URL(request.url), { verify });
 
   const anon = await (await handle(new Request(`${base}/api/me`))).json();
-  assert.deepEqual(anon, { googleClientId: CLIENT, user: null, save: null, notice: '' });
+  assert.deepEqual(anon, { googleClientId: CLIENT, signInRequired: true, user: null, save: null, notice: '' });
 
   assert.equal((await handle(post('/api/auth/google', { credential: 'bad' }))).status, 401);
   assert.equal((await handle(post('/api/auth/google', { credential: 'good' }, { 'sec-fetch-site': 'cross-site' }))).status, 403);
@@ -335,12 +335,13 @@ test('csv export is safe to open in a spreadsheet, and the announcement and main
   const { forgetSettings } = await import('../src/stats-client.js');
   await set({ maintenance: true, maintenanceMessage: 'Back at 6pm' });
   forgetSettings();
-  const blocked = await call(post('/api/rooms', {}));
+  const blocked = await call(post('/api/rooms', {}, { cookie: dev.cookie }));
   assert.equal(blocked.status, 503);
   assert.equal((await blocked.json()).error, 'Back at 6pm');
   await set({ maintenance: false });
   forgetSettings();
-  assert.equal((await call(post('/api/rooms', {}))).status, 200);
+  assert.equal((await call(post('/api/rooms', {}, { cookie: dev.cookie }))).status, 200);
+  assert.equal((await call(post('/api/rooms', {}))).status, 401, 'signed-out visitors cannot start a game');
 });
 
 // ---- rooms and the card exchange ----

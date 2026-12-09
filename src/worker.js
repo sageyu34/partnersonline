@@ -4,6 +4,7 @@ import { ROOM_ALPHABET_CHARS, ROOM_CODE } from '../game/room-api.js';
 import { handleAuth } from './auth-routes.js';
 import { handleAdmin } from './admin-routes.js';
 import { limited, publicSettings } from './stats-client.js';
+import { appBuild, requiredBuild, signedInAccount, signInNeeded, signInRequired, updatePage, updateRequired } from './access.js';
 
 export { Room } from './room-do.js';
 export { Stats } from './stats-do.js';
@@ -79,6 +80,12 @@ export default {
       } });
     }
     if (await wantsAndroidApp(request, env, url)) return gatePage();
+    // An out-of-date Android app is locked out (it can still reach the update manifest, the download and the installer).
+    const build = appBuild(request);
+    if (build !== null && url.pathname !== '/install' && url.pathname !== '/api/app/latest' && !url.pathname.startsWith('/dl/') && build < await requiredBuild(env, url)) {
+      const page = request.headers.get('sec-fetch-dest') === 'document' || (request.headers.get('accept') ?? '').includes('text/html');
+      return page && !url.pathname.startsWith('/api/') ? updatePage() : updateRequired();
+    }
     if (url.pathname === '/install' || url.pathname === '/api/app/latest') {
       return createAppApi(path => env.ASSETS.fetch(new Request(new URL(path, url))))(request);
     }
@@ -92,6 +99,8 @@ export default {
     if (!match) return url.pathname.startsWith('/api/') ? notFound() : env.ASSETS.fetch(request);
 
     const [, code, sub] = match;
+    // No games before sign-in: creating, joining, watching, the live connection and voice all need a signed-in account.
+    if (signInRequired(env) && !(await signedInAccount(env, request))) return signInNeeded();
     let target = code;
     let forwarded = request;
     if (!code) {
