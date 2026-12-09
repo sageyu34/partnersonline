@@ -1,0 +1,17 @@
+{
+  "versionCode": 2,
+  "versionName": "1.1",
+  "releaseNotes": [
+    "Sign in with Google: now required before you can create or join a game",
+    "Leaderboards for Players, Pairs and Bots (per bot level)",
+    "Rename yourself on the leaderboards (2 to 14 characters)",
+    "Save a game and replay it from the first move (kept for 24 hours)",
+    "Replays show the card exchange of each deal",
+    "Share picture lists the winners and the players they beat",
+    "This update is required: older versions can no longer be used"
+  ],
+  "mandatory": true,
+  "sha256": "2768e2ec0c646b53086c3991125bb4f802d69870385d266de7c25b04b12da9ba",
+  "size": 631355,
+  "file": "app-release.apk"
+}
