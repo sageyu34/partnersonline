@@ -28,6 +28,8 @@ export const notify = (title, body, tag) => call('notify', title, body, tag);
 export const saveImage = (name, base64) => call('saveImage', name, base64);
 export const setActive = (active) => call('setActive', Boolean(active));
 export const setVoice = (active) => call('setVoice', Boolean(active));
+/** Starts Google sign-in inside the Android app. The app answers by calling window.partnersGoogleToken(idToken, errorMessage). */
+export const googleSignIn = (clientId) => call('googleSignIn', clientId);
 
 // Haptic patterns, in milliseconds (vibrate, pause, vibrate, …).
 export const HAPTICS = {

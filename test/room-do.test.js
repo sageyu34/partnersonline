@@ -188,3 +188,17 @@ test('the shared rows live in their own object and are reached through the inter
   assert.deepEqual([updated.version, updated.state.n], [1, 3]);
   assert.equal((await shared.room.fetch(url('get?key=../x'))).status, 400);
 });
+
+test('an admin closing a room tells everyone connected, closes the sockets and deletes the room', async () => {
+  const table = await startedRoom();
+  await table.act({ type: 'sit', seat: 0, name: 'Host' });
+  await table.room.fetch(connect(table.cookie));
+  const socket = table.sockets[0];
+  const closed = await table.room.fetch(new Request(`${origin}/__admin/close`, { method: 'POST' }));
+  assert.deepEqual(await closed.json(), { closed: true, code: CODE });
+  assert.ok(socket.views().some(message => message.t === 'closed'), 'players are told');
+  assert.equal(socket.closed, true);
+  assert.equal(table.data.size, 0, 'everything stored for the room is gone');
+  const after = await table.room.fetch(new Request(`${origin}/api/rooms/${CODE}`, { headers: { cookie: table.cookie } }));
+  assert.equal(after.status, 404);
+});

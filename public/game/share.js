@@ -2,7 +2,7 @@
 // or shared. (The app blocks the system's own screenshots, so this is the sanctioned way to keep a result.)
 
 const W = 1080;
-const H = 1520;
+const H = 1640;
 
 const loadSvg = svg => new Promise((resolve, reject) => {
   const image = new Image();
@@ -43,7 +43,17 @@ function roundRect(ctx, x, y, w, h, r) {
 }
 
 /** @returns {Promise<Blob>} a PNG of the result screen. */
-export async function winImage({ svgElement, win, names, colors, seatNames, deals }) {
+/** Shrinks the text until it fits the width. */
+function fit(ctx, text, width, weight, size) {
+  for (let px = size; px >= 18; px -= 2) {
+    ctx.font = `${weight} ${px}px system-ui, sans-serif`;
+    if (ctx.measureText(text).width <= width) break;
+  }
+}
+
+export async function winImage({ svgElement, win, names, colors, seatNames, bots = [], colorNames, deals }) {
+  // a bot is marked "(bot)" unless its name already says so (Bot Green)
+  const label = seat => `${seatNames[seat]}${bots[seat] && !/^bot\b/i.test(seatNames[seat]) ? ' (bot)' : ''}`;
   const board = await loadSvg(await boardSvg(svgElement));
   const canvas = document.createElement('canvas');
   canvas.width = W;
@@ -104,16 +114,42 @@ export async function winImage({ svgElement, win, names, colors, seatNames, deal
     ctx.textAlign = 'center';
     ctx.fillText(names[index][0], cx - 120, 444);
     ctx.fillStyle = '#fff';
-    ctx.font = '700 40px system-ui, sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText(seatNames[seat], cx - 70, 446);
+    fit(ctx, label(seat), 380, 700, 40);
+    ctx.fillText(label(seat), cx - 70, 446);
+  });
+
+  // who they beat
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffffffcc';
+  ctx.font = '600 32px system-ui, sans-serif';
+  ctx.fillText('beat', W / 2, 510);
+  [1 - win, 3 - win].forEach((seat, index) => {
+    const cx = W / 2 + (index ? 190 : -190);
+    ctx.beginPath();
+    ctx.arc(cx - 120, 556, 26, 0, Math.PI * 2);
+    ctx.fillStyle = colors[seat];
+    ctx.globalAlpha = 0.85;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#ffffffaa';
+    ctx.stroke();
+    ctx.fillStyle = '#06245c';
+    ctx.font = '800 26px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(colorNames[seat][0], cx - 120, 566);
+    ctx.fillStyle = '#ffffffdd';
+    ctx.textAlign = 'left';
+    fit(ctx, label(seat), 380, 600, 32);
+    ctx.fillText(label(seat), cx - 80, 567);
   });
 
   // the final board
   ctx.save();
-  roundRect(ctx, 40, 500, 1000, 1000 - 40, 36);
+  roundRect(ctx, 40, 620, 1000, 1000 - 40, 36);
   ctx.clip();
-  ctx.drawImage(board, 40, 480, 1000, 1000);
+  ctx.drawImage(board, 40, 600, 1000, 1000);
   ctx.restore();
 
   ctx.textAlign = 'center';

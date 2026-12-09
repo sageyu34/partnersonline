@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { makeAI } from './ai/brain.js';
 import { createBrainService } from './ai/brain-store.js';
-import { applyAction, canAdvance, createRoom, RoomError, roomView, voiceOf } from './room.js';
+import { applyAction, canAdvance, createRoom, RoomError, roomView, savePayload, voiceOf } from './room.js';
 
 const ROOM_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const ROOM_CODE = /^[2-9A-HJ-NP-Z]{10}$/;
@@ -59,6 +59,9 @@ export function createRoomApi(store, {
   onUpdate,                                             // called with the new row after every successful room write (used to push it to connected players)
   observe = true,                                       // false: bots do not learn from human moves (saves CPU on hosts with tight limits)
   iceEnv = () => globalThis.process?.env?.PARTNERS_ICE_SERVERS,
+  accounts,                                             // async (request) => { id, name } | null: the signed-in account behind a request
+  onFinish,                                             // async ({ id, winner, seats, lv }) when a game ends (feeds the leaderboards)
+  saveGame,                                             // async (account, payload) => { ok } | { limited } | null: keeps a player's one saved game
 } = {}) {
   /** Voice signalling: small offer/answer/ICE messages between seated humans, kept in one extra row per room. */
   async function voice(request, url, code, respond, headers) {
@@ -137,6 +140,9 @@ export function createRoomApi(store, {
     const updated = await store.update(code, row.version, next);
     if (updated) {
       await brain.commitShared(shared, { climbed }); // only once the move really happened
+      if (next.game.phase === 'over' && row.state.game.phase !== 'over') {
+        await Promise.resolve(onFinish?.({ id: `${code}:${updated.version}`, winner: next.game.win, seats: next.seats, lv: next.game.lv })).catch(() => {}); // best effort: never holds up the game
+      }
       await onUpdate?.(updated);
       return { row: updated };
     }
@@ -193,6 +199,18 @@ export function createRoomApi(store, {
       if (request.method === 'GET') return respond(roomView(row, guest));
 
       const action = await readAction(request);
+      delete action.account; // never trust one from the client
+      if (action.type === 'sit' && accounts) action.account = (await accounts(request).catch(() => null)) ?? undefined;
+      if (action.type === 'save') {
+        const account = await accounts?.(request).catch(() => null);
+        if (!account) throw new RoomError(401, 'Sign in with Google to save games.');
+        if (!row.state.seats.some(entry => entry?.guest === guest)) throw new RoomError(403, 'Only players at the table can save the game.');
+        if (!row.state.game.rec?.length) throw new RoomError(409, 'Play a few moves first, then save the game.');
+        const saved = await saveGame?.(account, savePayload(row.state, row.state.seats.findIndex(entry => entry?.guest === guest), Date.now()));
+        if (saved?.limited) throw new RoomError(429, 'You are saving too fast. Wait a minute.');
+        if (!saved?.ok) throw new RoomError(503, 'Could not save the game. Try again.');
+        return respond({ ...roomView(row, guest), saved: true });
+      }
       if (action.version !== row.version) {
         return respond({ error: 'The room changed. Try again.', room: roomView(row, guest) }, 409);
       }

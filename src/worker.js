@@ -1,7 +1,12 @@
 import { createAppApi } from '../game/app-api.js';
 import { ROOM_ALPHABET_CHARS, ROOM_CODE } from '../game/room-api.js';
 
+import { handleAuth } from './auth-routes.js';
+import { handleAdmin } from './admin-routes.js';
+import { limited, publicSettings } from './stats-client.js';
+
 export { Room } from './room-do.js';
+export { Stats } from './stats-do.js';
 
 const ROOM_PATH = /^\/api\/rooms(?:\/([^/]+))?(?:\/(voice|ws))?\/?$/;
 const notFound = () => Response.json({ error: 'Not found.' }, { status: 404, headers: { 'cache-control': 'no-store' } });
@@ -79,6 +84,10 @@ export default {
     }
     // The app build and its manifest are only ever served through /install and /api/app/latest, never by file path.
     if (url.pathname === '/app' || url.pathname.startsWith('/app/')) return notFound();
+    const admin = await handleAdmin(request, env, url);
+    if (admin) return admin;
+    const auth = await handleAuth(request, env, url);
+    if (auth) return auth;
     const match = url.pathname.match(ROOM_PATH);
     if (!match) return url.pathname.startsWith('/api/') ? notFound() : env.ASSETS.fetch(request);
 
@@ -87,6 +96,9 @@ export default {
     let forwarded = request;
     if (!code) {
       if (sub || request.method !== 'POST') return Response.json({ error: 'Method not allowed.' }, { status: 405, headers: { allow: 'POST', 'cache-control': 'no-store' } });
+      const settings = await publicSettings(env);
+      if (settings.maintenance) return Response.json({ error: settings.maintenanceMessage || 'Partners is paused for maintenance. Try again soon.' }, { status: 503, headers: { 'cache-control': 'no-store', 'retry-after': '300' } });
+      if (await limited(env, request, 'room', 20, 600)) return Response.json({ error: 'You are creating rooms too fast. Wait a few minutes.' }, { status: 429, headers: { 'cache-control': 'no-store', 'retry-after': '60' } });
       target = newRoomCode(); // the new room's Durable Object is named after its code
       const headers = new Headers(request.headers);
       headers.set('x-new-room-code', target);

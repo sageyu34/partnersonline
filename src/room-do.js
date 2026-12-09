@@ -1,6 +1,7 @@
 import { createBrainService } from '../game/ai/brain-store.js';
 import { createRoomApi, guestSession, ROOM_CODE } from '../game/room-api.js';
 import { roomView } from '../game/room.js';
+import { accountOf, recordGame, saveGameFor, statsCall } from './stats-client.js';
 
 const VOICE_KINDS = ['hello', 'offer', 'answer', 'ice', 'bye'];
 const IDLE_MS = 14 * 24 * 60 * 60 * 1000; // a room nobody touches for two weeks is deleted
@@ -50,6 +51,9 @@ export class Room {
         newCode: () => this.pendingCode,
         onUpdate: row => this.afterWrite(row),
         iceEnv: () => env?.PARTNERS_ICE_SERVERS,
+        accounts: request => accountOf(env, request),
+        onFinish: info => recordGame(env, info),
+        saveGame: (account, payload) => saveGameFor(env, account, payload),
         iceResolver: () => cloudflareIce(env),
       },
     );
@@ -134,6 +138,7 @@ export class Room {
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/__store/')) return this.storeRequest(url, request);
+    if (url.pathname === '/__admin/close') return this.closeRoom(); // only the Worker's admin route ever sends this
     const socket = url.pathname.match(/^\/api\/rooms\/([^/]+)\/ws\/?$/);
     if (socket) return this.connect(request, url, socket[1]);
     const hinted = request.headers.get('x-new-room-code');
@@ -172,6 +177,39 @@ export class Room {
     const due = row.state.botAt;
     await this.ctx.storage.setAlarm(due !== null ? Math.max(due, Date.now()) : Date.now() + IDLE_MS);
     this.broadcast(row);
+    this.noteRoom(row);
+  }
+
+  /** Tells the admin panel's room list about this room (when its phase changes, and at most once a minute otherwise). */
+  noteRoom(row) {
+    if (!this.env?.STATS || !ROOM_CODE.test(row.code)) return;
+    const { game, seats } = row.state;
+    const now = Date.now();
+    if (this.reported && this.reported.phase === game.phase && now - this.reported.at < 60000) return;
+    this.reported = { phase: game.phase, at: now };
+    statsCall(this.env, '/room/report', {
+      code: row.code, phase: game.phase, deals: game.deals, lv: game.lv,
+      players: seats.map(seat => seat && { n: seat.name, b: seat.guest === null }), watching: this.ctx.getWebSockets().length,
+    });
+  }
+
+  /** An admin closes the room: everyone is told, the sockets close, and everything stored for the room is deleted. */
+  async closeRoom() {
+    const code = this.code ?? (await this.ctx.storage.get('code')) ?? null;
+    for (const socket of this.ctx.getWebSockets()) {
+      try {
+        socket.send(JSON.stringify({ t: 'closed' }));
+        socket.close(1000, 'closed');
+      } catch {
+        /* already gone */
+      }
+    }
+    await this.ctx.storage.deleteAll();
+    await this.ctx.storage.deleteAlarm?.();
+    this.rows.clear();
+    this.code = null;
+    this.reported = null;
+    return json({ closed: Boolean(code), code });
   }
 
   broadcast(row) {
@@ -240,6 +278,7 @@ export class Room {
       await this.ctx.storage.deleteAll();
       this.rows.clear();
       this.code = null;
+      statsCall(this.env, '/room/remove', { code });
       return;
     }
     if (this.ctx.getWebSockets().length === 0) { // nobody is watching: the match pauses (and resumes when somebody connects)

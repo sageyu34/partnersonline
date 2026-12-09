@@ -3,7 +3,7 @@
 const PING_MS = 25000;
 const DEAD_MS = 70000;
 
-export function createLive({ onRoom = () => {}, onVoice = () => {}, onChange = () => {} } = {}) {
+export function createLive({ onRoom = () => {}, onVoice = () => {}, onChange = () => {}, onClosed = () => {} } = {}) {
   let ws = null;
   let code = '';
   let want = false;
@@ -49,6 +49,7 @@ export function createLive({ onRoom = () => {}, onVoice = () => {}, onChange = (
       if (!open) { retry = 0; setOpen(true); }
       if (data.t === 'room') onRoom(data.room);
       else if (data.t === 'voice') onVoice(data.msg);
+      else if (data.t === 'closed') onClosed();
     };
     socket.onclose = () => {
       if (ws !== socket) return;

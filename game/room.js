@@ -13,6 +13,7 @@ export const defaultAI = {
 
 const SEATS = [0, 1, 2, 3];
 const BOT_DELAY = 1400;
+const MAX_RECORDED = 900;
 
 export class RoomError extends Error {
   constructor(status, message) {
@@ -29,7 +30,7 @@ export function newGame() {
   return {
     phase: 'lobby', hands: SEATS.map(() => []), pawns: SEATS.map(() => Array(4).fill(-1)),
     turn: 0, deals: 0, split: null, log: '', win: null, pl: [], pid: 0, lm: [], kd: 0,
-    dk: [], ds: [], lv: 1, motion: null, h: [],
+    dk: [], ds: [], lv: 1, motion: null, h: [], rec: [],
   };
 }
 
@@ -64,7 +65,7 @@ export const voiceOf = state => ({ on: state.voice?.on !== false, muted: state.v
 export function roomView({ code, version, state }, guest) {
   const { game, seats, swaps, owner, botAt } = state;
   const seat = seats.findIndex(entry => entry?.guest === guest);
-  const { hands, dk, ds, ...publicGame } = game;
+  const { hands, dk, ds, rec, ...publicGame } = game;
   return {
     code, version, seat, host: owner === guest, botPending: botAt !== null, voice: voiceOf(state),
     seats: seats.map(entry => entry && { name: entry.name, bot: entry.guest === null }),
@@ -84,6 +85,28 @@ function record(game, seat, card, before, extra = {}) {
   game.h = [...(game.h ?? []), {
     s: seat, c: card, b: before, a: structuredClone(game.pawns), lm: game.lm, motion: game.motion, log: game.log, ...extra,
   }].slice(-6);
+  // The whole game so far, kept small, so a player can save it and watch it again from the first move.
+  game.rec = [...(game.rec ?? []), {
+    s: seat, c: card, a: structuredClone(game.pawns), lm: game.lm, m: game.motion, l: game.log, ...(extra.cs && { cs: extra.cs }),
+  }].slice(-MAX_RECORDED);
+}
+
+/** The card exchange at the start of a deal: who gave which card to whom (seen in replays of finished deals). */
+function recordExchange(game, offered) {
+  game.rec = [...(game.rec ?? []), {
+    x: 1, d: game.deals, g: offered.map((card, seat) => [seat, (seat + 2) % 4, card]), a: structuredClone(game.pawns), l: 'Cards swapped',
+  }].slice(-MAX_RECORDED);
+}
+
+/** What a saved game holds: who played, who was a bot, and every move (see record above). */
+export function savePayload({ game, seats }, seat, now) {
+  return {
+    v: 1, savedAt: now, seat, lv: game.lv, win: game.win, over: game.phase === 'over',
+    names: SEATS.map(index => seats[index]?.name ?? NM[index]),
+    bots: SEATS.map(index => !seats[index]?.guest),
+    // while a game is still going, the current deal's exchange stays secret (opponents' passes are hidden information)
+    rec: (game.rec ?? []).filter(entry => !(entry.x && entry.d === game.deals && game.phase !== 'over')),
+  };
 }
 
 export function makeMove(game, seat, cardIndex, move, bot = false) {
@@ -131,6 +154,7 @@ export function settle(room, now, ai = defaultAI) {
     if (swaps.every(index => index !== null)) {
       const offered = swaps.map((index, seat) => game.hands[seat][index]);
       swaps.forEach((index, seat) => { game.hands[seat][index] = offered[(seat + 2) % 4]; });
+      recordExchange(game, offered);
       swaps.fill(null);
       game.phase = 'play';
       game.turn = starter(game.deals);
@@ -169,7 +193,8 @@ export function applyAction(current, guest, action, now = Date.now(), ai = defau
       requireAction(!seats[target]?.guest || seats[target].guest === guest, 409, 'That seat is taken.');
       requireAction(typeof action.name === 'string', 400, 'Enter a valid name.');
       if (seat >= 0) seats[seat] = null;
-      seats[target] = { guest, name: action.name.trim().slice(0, 14) || NM[target] };
+      // `account` is only ever set by the server (from the login cookie): who gets credit on the leaderboards
+      seats[target] = { guest, name: action.name.trim().slice(0, 14) || NM[target], ...(typeof action.account?.id === 'string' && { account: { id: action.account.id, name: String(action.account.name ?? '').slice(0, 14) } }) };
       break;
     }
     case 'voice':

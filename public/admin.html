@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="theme-color" content="#06245c">
+    <title>Partners admin</title>
+    <style>
+      :root { color-scheme: dark; --bg: #06245c; --card: #0d3578; --line: #3d63a3; --text: #fff; --dim: #b6c5e7; --ok: #7fd99a; --bad: #ff8a80; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, sans-serif; }
+      main { max-width: 900px; margin: 0 auto; padding: 14px 14px 60px; }
+      h1 { font-size: 1.3rem; margin: 6px 0 12px; }
+      h2 { font-size: 1.05rem; margin: 18px 0 8px; }
+      button, input, textarea { font: inherit; }
+      button { padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line); background: #164a97; color: #fff; cursor: pointer; }
+      button:hover:not(:disabled) { background: #1f5cb8; }
+      button.danger { border-color: #b3554d; background: #6b2420; }
+      button.on { background: #2a8de0; border-color: #fff; }
+      button:disabled { opacity: .5; cursor: default; }
+      input, textarea { width: 100%; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: #082a66; color: #fff; }
+      [hidden] { display: none !important; }
+      nav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+      .stat, .user, .row { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+      .stat b { display: block; font-size: 1.6rem; }
+      .stat span, .dim { color: var(--dim); font-size: .85rem; }
+      .user { margin-bottom: 8px; }
+      .user .top { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; justify-content: space-between; }
+      .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .75rem; border: 1px solid var(--line); margin-left: 4px; }
+      .badge.bad { color: var(--bad); border-color: var(--bad); }
+      .badge.live { color: #0b2a14; background: var(--ok); border-color: var(--ok); font-weight: 700; }
+      code { font-family: ui-monospace, monospace; letter-spacing: .06em; font-weight: 700; }
+      .badge.ok { color: var(--ok); border-color: var(--ok); }
+      .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+      .row { display: grid; grid-template-columns: 9.5em 7em 1fr; gap: 8px; margin-bottom: 4px; padding: 6px 10px; font-size: .88rem; }
+      .bar { display: flex; gap: 8px; margin-bottom: 10px; }
+      .msg { color: var(--ok); min-height: 1.4em; }
+      .err { color: var(--bad); }
+      label { display: block; margin: 10px 0 4px; color: var(--dim); }
+      .inline { display: flex; align-items: center; gap: 8px; margin: 10px 0; color: var(--text); }
+      .inline input { width: auto; }
+      @media (max-width: 560px) { .row { grid-template-columns: 1fr; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Partners admin</h1>
+      <p id="gate" class="dim">Loading…</p>
+      <div id="g-btn"></div>
+      <section id="panel" hidden>
+        <p class="dim"><span id="who"></span> · <a href="/" style="color:#9cc8ff">Back to the game</a></p>
+        <nav>
+          <button data-tab="overview" class="on">Overview</button>
+          <button data-tab="rooms">Rooms</button>
+          <button data-tab="users">Accounts</button>
+          <button data-tab="events">Activity</button>
+          <button data-tab="settings">Game settings</button>
+        </nav>
+
+        <div id="overview"></div>
+
+        <div id="rooms" hidden>
+          <div class="bar">
+            <button data-room-filter="all" class="on">All</button>
+            <button data-room-filter="active">Active</button>
+            <button data-room-filter="inactive">Inactive</button>
+            <button id="rooms-refresh" type="button">Refresh</button>
+          </div>
+          <p id="rooms-note" class="dim"></p>
+          <div id="room-list"></div>
+        </div>
+
+        <div id="users" hidden>
+          <div class="bar"><input id="search" type="search" placeholder="Search by name or account id" autocomplete="off"><a href="/api/admin/users.csv"><button type="button">CSV</button></a></div>
+          <p id="count" class="dim"></p>
+          <div id="user-list"></div>
+          <button id="more" type="button" hidden>Load more</button>
+        </div>
+
+        <div id="events" hidden>
+          <p id="events-note" class="dim"></p>
+          <div id="event-list"></div>
+        </div>
+
+        <div id="settings" hidden>
+          <h2>Announcement</h2>
+          <p class="dim">Shown at the top of the home screen for everyone. Leave empty for none.</p>
+          <textarea id="announcement" rows="3" maxlength="300"></textarea>
+          <h2>Maintenance mode</h2>
+          <p class="dim">Stops new rooms from being created. Games already running carry on. Takes effect within about 15 seconds.</p>
+          <label class="inline"><input id="maintenance" type="checkbox"> Pause new rooms</label>
+          <label for="maintenance-message">Message players see</label>
+          <input id="maintenance-message" maxlength="200" placeholder="Partners is paused for maintenance. Try again soon.">
+          <p><button id="save-settings" type="button">Save settings</button></p>
+          <p id="settings-msg" class="msg" role="status"></p>
+        </div>
+        <p id="msg" class="msg" role="status"></p>
+      </section>
+    </main>
+    <script type="module" src="/admin.js"></script>
+  </body>
+</html>

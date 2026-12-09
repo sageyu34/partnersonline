@@ -76,6 +76,7 @@
           <p class="eyebrow"><span class="marbles" aria-hidden="true"><i></i><i></i><i></i><i></i></span> SAGE'S VERSION</p>
           <h1 id="title">Partners</h1>
           <p class="intro">Team up across the board. Get all eight of your team’s marbles home before the other pair.</p>
+          <p id="notice" class="notice" role="status" hidden></p>
           <button id="create" class="primary" type="button">Create a room <span aria-hidden="true">↗</span></button>
           <button id="resume" class="primary resume" type="button" hidden>Resume game <span id="resume-code" aria-hidden="true"></span></button>
           <form id="join">
@@ -86,16 +87,59 @@
             </div>
           </form>
           <p id="welcome-status" role="status" class="welcome-status">Invite friends or fill the empty seats with bots.</p>
+          <div id="account" class="account" hidden>
+            <p id="account-line" class="account-line"></p>
+            <div id="g-btn" class="g-btn"></div>
+            <button id="app-signin" class="welcome-sound google-app" type="button" hidden>Sign in with Google</button>
+            <button id="replay-open" class="welcome-sound replay-open" type="button" hidden></button>
+            <button id="lb-open" class="welcome-sound" type="button">Leaderboards</button>
+            <button id="rename" class="welcome-sound" type="button" hidden>Rename</button>
+            <a id="admin-link" class="welcome-sound" href="/admin" hidden>Admin panel</a>
+            <button id="signout" class="welcome-sound" type="button" hidden>Sign out</button>
+            <form id="rename-form" class="rename-form" hidden>
+              <label class="sr-only" for="rename-input">Your leaderboard name</label>
+              <input id="rename-input" maxlength="14" autocomplete="off" placeholder="Leaderboard name">
+              <button type="submit" class="welcome-sound">Save</button>
+              <button id="rename-cancel" type="button" class="welcome-sound">Cancel</button>
+            </form>
+            <p id="account-status" role="status" class="welcome-status"></p>
+          </div>
           <button id="welcome-invite" class="welcome-sound" type="button">Invite to Partners</button>
           <button id="welcome-sound" class="welcome-sound" type="button" aria-label="Game sound" aria-pressed="true" title="Mute game sound"><span id="sound-label">Sound on</span></button>
           <noscript>Turn on JavaScript to play Partners.</noscript>
         </div>
       </section>
+      <div id="lb" class="lb" role="dialog" aria-modal="true" aria-labelledby="lb-title" hidden>
+        <div class="lb-card">
+          <header class="lb-head">
+            <h2 id="lb-title">Leaderboards</h2>
+            <button id="lb-close" class="welcome-sound" type="button" aria-label="Close">✕</button>
+          </header>
+          <div class="lb-tabs" role="tablist">
+            <button type="button" role="tab" data-lb-tab="singles" aria-selected="true">Players</button>
+            <button type="button" role="tab" data-lb-tab="pairs" aria-selected="false">Pairs</button>
+            <button type="button" role="tab" data-lb-tab="bots" aria-selected="false">Bots</button>
+          </div>
+          <div id="lb-levels" class="lb-levels" hidden></div>
+          <div id="lb-list" class="lb-list" aria-live="polite"></div>
+          <p id="lb-note" class="lb-note"></p>
+        </div>
+      </div>
+      <div id="dialog" class="lb" role="alertdialog" aria-modal="true" aria-labelledby="dialog-text" hidden>
+        <div class="lb-card dlg">
+          <p id="dialog-text"></p>
+          <div class="dlg-actions">
+            <button id="dialog-no" type="button" class="welcome-sound">Cancel</button>
+            <button id="dialog-yes" type="button" class="primary">OK</button>
+          </div>
+        </div>
+      </div>
       <section id="table" class="table" aria-label="Partners game room" hidden>
         <header class="room-header">
           <button id="leave" class="room-home" type="button" aria-label="Back to home"><span class="back-arrow" aria-hidden="true">‹</span><img src="/assets/icon.webp" alt="" width="30" height="30"> <span id="leave-label">Partners</span></button>
           <div class="room-tools">
             <button id="share" class="share" type="button" aria-expanded="false" aria-controls="invite-panel"><span id="room-code"></span><span aria-hidden="true">↗</span><span class="sr-only">Invite options</span></button>
+            <button id="save-game" class="sound-toggle" type="button" aria-label="Save this game" title="Save this game to replay later" hidden>💾</button>
             <button id="mic" class="sound-toggle mic-toggle" type="button" data-state="idle" aria-label="Join voice chat" title="Join voice chat" hidden>
               <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
                 <rect x="9" y="3" width="6" height="11" rx="3"/>

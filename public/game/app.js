@@ -19,6 +19,7 @@ const live = createLive({
   onRoom: next => { if (next.code === code) accept(next); },
   onVoice: message => voice.signal(message),
   onChange: () => { if (code && !pending && !polling) schedulePoll(); },
+  onClosed: () => closedRoom(),
 });
 const voice = createVoice({
   endpoint: () => `/api/rooms/${code}`,
@@ -51,6 +52,8 @@ let draft = null; // a 7 being spread over marbles on this screen only: { card, 
 let autoTimer;
 let session = 0; // bumps every time you leave a room, so answers still on their way from the old room are ignored
 let leaveTimer;
+
+import { ask, refreshAccount, signedIn } from './account.js';
 
 const RESUME_KEY = 'partners.resume';
 function savedRoom() {
@@ -168,6 +171,8 @@ async function poll() {
         code = '';
         showResume();
       }
+    } else if (error.status === 404) {
+      closedRoom();
     } else if (error.status !== 409) {
       $('connection').textContent = 'Connection interrupted. Reconnecting…';
       retry = 3500;
@@ -236,6 +241,7 @@ function resetLeaveButton() {
 
 /** Back to the home screen. In a running game it asks first (tap twice); a bot takes your seat so nobody is left waiting. */
 async function leave() {
+  if (watching) { stopWatching(); return; }
   if (!room && !code) return;
   const midGame = room && room.seat >= 0 && ['swap', 'play'].includes(room.game.phase);
   if (midGame && !leaveTimer) {
@@ -277,6 +283,15 @@ function clearSelection() {
   pawn = null;
   options = [];
   choices = [];
+}
+
+/** The room was closed by an administrator (or deleted): go back to the home screen with a note. */
+function closedRoom() {
+  if (!room) return;
+  room = { ...room, seat: -1 }; // nothing to confirm or tell the server: the room is gone
+  leave().then(() => {
+    $('welcome-status').textContent = 'That room was closed by an administrator.';
+  });
 }
 
 function flash(message) {
@@ -401,6 +416,8 @@ async function shareWin() {
       names: [NM[game.win], NM[game.win + 2]],
       colors: COL,
       seatNames: [0, 1, 2, 3].map(label),
+      bots: [0, 1, 2, 3].map(seat => Boolean(seats[seat]?.bot)),
+      colorNames: NM,
       deals: game.deals,
     });
     const filename = `Partners-${NM[game.win]}-${NM[game.win + 2]}-win.png`;
@@ -629,7 +646,7 @@ function renderVoice(state) {
 
 function renderLobby() {
   const { game, seats, seat, host } = room;
-  const key = JSON.stringify([game.phase, game.win, seats, seat, host, level]);
+  const key = JSON.stringify([game.phase, game.win, seats, seat, host, level, signedIn()]);
   if (key === lobbyKey) return;
   lobbyKey = key;
   const overlay = $('ov');
@@ -639,7 +656,7 @@ function renderLobby() {
     return;
   }
   if (game.phase === 'over') {
-    overlay.innerHTML = `<div class="box"><p class="eyebrow">Game over</p><h2>${NM[game.win]} + ${NM[game.win + 2]} win!</h2><div class="win-actions"><button type="button" data-action="share">Share</button>${host ? '<button type="button" data-action="reset">Play again</button>' : ''}</div>${host ? '' : '<p>The host can start another round.</p>'}</div>`;
+    overlay.innerHTML = `<div class="box"><p class="eyebrow">Game over</p><h2>${NM[game.win]} + ${NM[game.win + 2]} win!</h2><div class="win-actions"><button type="button" data-action="share">Share</button>${signedIn() && seat >= 0 ? '<button type="button" data-action="save-game">Save game</button>' : ''}${host ? '<button type="button" data-action="reset">Play again</button>' : ''}</div>${host ? '' : '<p>The host can start another round.</p>'}</div>`;
     return;
   }
   const nameInput = $('player-name');
@@ -668,6 +685,7 @@ function render(sequential) {
   renderLobby();
   renderHand();
   renderActions();
+  updateSaveButton();
   scheduleAuto();
   $('reset').hidden = !host || game.phase === 'lobby' || game.phase === 'over';
   return timing;
@@ -692,6 +710,7 @@ $('table').addEventListener('click', event => {
     choose(Number(data.move));
   }
   if (data.action === 'share') shareWin();
+  if (data.action === 'save-game') saveGame();
   if (data.action === 'split-confirm') confirmDraft();
   if (data.action === 'split-cancel') cancelDraft();
   if (data.action === 'start') send('start', { level });
@@ -823,6 +842,14 @@ const fineInput = matchMedia('(hover: hover) and (pointer: fine)');
 const markKeyboard = () => document.documentElement.classList.add('kb');
 if (fineInput.matches) markKeyboard();
 document.addEventListener('keydown', event => {
+  if (watching) {
+    if (event.ctrlKey || event.metaKey || event.altKey || (event.target instanceof Element && event.target.closest('input, textarea, select'))) return;
+    const action = { ArrowRight: 'next', ArrowLeft: 'prev', ' ': 'play', Escape: 'close', Home: 'start' }[event.key];
+    if (!action || (event.key === ' ' && event.target instanceof HTMLButtonElement)) return;
+    event.preventDefault();
+    watchControl(action);
+    return;
+  }
   if (!room || event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return;
   const { game, seat } = room;
@@ -871,6 +898,147 @@ document.addEventListener('keydown', event => {
   }
   if (digit <= 4 && game.hand[digit - 1]) pick(digit - 1); // otherwise the numbers pick cards
 });
+// ---- saving a game, and watching a saved one from the first move ----
+function updateSaveButton() {
+  $('save-game').hidden = Boolean(watching) || !(room && room.seat >= 0 && signedIn() && (room.game.phase === 'over' || room.game.h?.length));
+}
+
+async function saveGame() {
+  if (!room || pending || room.seat < 0) return;
+  if (!await ask('Save this game so you can replay it from the very first move? It replaces your previous saved game and is kept for 24 hours.', 'Save game')) return;
+  if (!room) return;
+  try {
+    await request(code, { type: 'save', version: room.version });
+    sound.play('tap');
+    flash('Saved for 24 hours. Replay it from the home screen.');
+    refreshAccount();
+  } catch (error) {
+    sound.play('error');
+    flash(error.message);
+  }
+}
+
+let watching = null; // a saved game being replayed on this screen: { save, i (moves shown), playing, speed, timer }
+
+function watchPanels() {
+  const { save, i } = watching;
+  const mover = i > 0 ? save.rec[i - 1].s : -1;
+  const corners = board.corners();
+  for (const index of SEATS) {
+    const corner = corners[index];
+    const panel = $(`p_${corner}`);
+    const right = corner.endsWith('R');
+    const shown = save.names[index] ?? NM[index];
+    const tag = save.bots[index] && !/^bot\b/i.test(shown) ? ' (bot)' : '';
+    panel.dataset.seat = index;
+    panel.className = `pl ${right ? 'r' : 'l'}${index === mover ? ' tn' : ''}`;
+    panel.style.setProperty('--seat', COL[index]);
+    panel.innerHTML = `<div class="seat-marker" aria-hidden="true">${NM[index][0]}</div><div class="pi"><div class="nm${index === save.seat ? ' you' : ''}"><span class="nt">${escape(shown)}${tag}${index === save.seat ? ' (you)' : ''}</span></div></div>`;
+  }
+}
+
+function watchControls() {
+  const { save, i, playing, speed } = watching;
+  const atEnd = i >= save.rec.length;
+  $('ch').innerHTML = `<button type="button" data-watch="start" aria-label="Back to the start" ${i === 0 ? 'disabled' : ''}>⏮</button>`
+    + `<button type="button" data-watch="prev" aria-label="Previous move" ${i === 0 ? 'disabled' : ''}>‹</button>`
+    + `<button type="button" data-watch="play">${playing ? '⏸ Pause' : atEnd ? '↺ Again' : '▶ Play'}</button>`
+    + `<button type="button" data-watch="next" aria-label="Next move" ${atEnd ? 'disabled' : ''}>›</button>`
+    + `<button type="button" data-watch="speed" aria-label="Speed">${speed}×</button>`
+    + '<button type="button" data-watch="close">Close</button>';
+}
+
+/** Shows the board after `index` moves of the saved game. */
+function watchShow(index, animate) {
+  const { save } = watching;
+  const { rec } = save;
+  watching.i = Math.max(0, Math.min(rec.length, index));
+  const { i } = watching;
+  const entry = rec[i - 1];
+  // the centre pile: the four cards handed over in a card exchange, then every card played after that
+  const pile = [];
+  let id = 9000000;
+  for (const move of rec.slice(0, i)) {
+    if (move.x) {
+      pile.length = 0;
+      for (const [giver, , card] of move.g) pile.push({ c: card, k: giver, id: id++ });
+    } else {
+      for (const card of move.c === 'drop' ? move.cs ?? [] : [move.c]) pile.push({ c: card, k: move.s, id: id++ });
+    }
+  }
+  const pl = pile.slice(-4);
+  board.render({ phase: 'play', turn: entry?.s ?? -1, pawns: entry ? entry.a : SEATS.map(() => Array(4).fill(-1)), lm: entry?.lm ?? [], motion: entry?.m ?? null, pl, kd: 0, win: null }, save.seat, animate);
+  watchPanels();
+  $('dkn').textContent = '';
+  const finished = i === rec.length && save.over && save.win !== null;
+  const exchange = entry?.x ? `Deal ${entry.d}, cards exchanged: ${entry.g.map(([giver, taker, card]) => `${save.names[giver]} gave ${lb(card)} to ${save.names[taker]}`).join(' · ')}` : '';
+  $('st').textContent = i === 0 ? 'Start of the game' : `${i}/${rec.length} · ${exchange || entry.l || ''}${finished ? ` · ${NM[save.win]} + ${NM[save.win + 2]} win!` : ''}`;
+  watchControls();
+}
+
+function watchStep() {
+  if (!watching?.playing) return;
+  if (watching.i >= watching.save.rec.length) {
+    watching.playing = false;
+    watchControls();
+    return;
+  }
+  watchShow(watching.i + 1, true);
+  watching.timer = setTimeout(watchStep, Math.max(board.animationUntil() - Date.now(), 0) + 1000 / watching.speed);
+}
+
+function watchControl(action) {
+  if (!watching) return;
+  const pause = () => { watching.playing = false; clearTimeout(watching.timer); };
+  if (action === 'close') return stopWatching();
+  if (action === 'start') { pause(); watchShow(0, false); }
+  else if (action === 'prev') { pause(); watchShow(watching.i - 1, false); }
+  else if (action === 'next') { pause(); watchShow(watching.i + 1, true); }
+  else if (action === 'speed') { watching.speed = watching.speed === 1 ? 2 : watching.speed === 2 ? 4 : 1; watchControls(); }
+  else if (action === 'play') {
+    if (watching.playing) { pause(); watchControls(); return; }
+    if (watching.i >= watching.save.rec.length) watchShow(0, false);
+    watching.playing = true;
+    watchStep();
+  }
+  sound.play('tap');
+}
+
+function watch(save) {
+  if (room || watching || !save?.rec?.length) return;
+  watching = { save, i: 0, playing: false, speed: 1, timer: null };
+  $('welcome').hidden = true;
+  $('table').hidden = false;
+  for (const id of ['share', 'hd', 'ov', 'last-move', 'save-game']) $(id).hidden = true;
+  $('room-code').textContent = 'Replay';
+  document.title = 'Replay · Partners';
+  watchShow(0, false);
+}
+
+function stopWatching() {
+  if (!watching) return;
+  clearTimeout(watching.timer);
+  watching = null;
+  $('ch').replaceChildren();
+  $('st').textContent = '';
+  $('share').hidden = false;
+  $('last-move').hidden = false;
+  lobbyKey = '';
+  handKey = '';
+  $('table').hidden = true;
+  $('welcome').hidden = false;
+  document.title = 'Partners';
+  refreshAccount();
+}
+
+$('ch').addEventListener('click', event => {
+  const button = event.target instanceof Element ? event.target.closest('[data-watch]') : null;
+  if (button && watching) watchControl(button.dataset.watch);
+});
+$('save-game').addEventListener('click', () => { sound.play('tap'); saveGame(); });
+document.addEventListener('partners:replay', event => watch(event.detail));
+document.addEventListener('partners:account', () => { if (room) { lobbyKey = ''; renderLobby(); updateSaveButton(); } });
+
 document.addEventListener('click', () => sound.unlock(), true);
 document.addEventListener('keydown', event => {
   if (!event.repeat && (event.key === 'Enter' || event.key === ' ')) sound.unlock();
