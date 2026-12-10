@@ -64,3 +64,18 @@ test('room sessions reconnect, and competing seat writes cannot overwrite each o
   proxied.headers.set('sec-fetch-site', 'same-origin');
   assert.equal((await api(proxied)).status, 200);
 });
+
+test('a signed-in player is seated under their account name, whatever the client sends', async () => {
+  const records = new Map();
+  const api = createRoomApi({
+    get: async code => records.get(code),
+    create: async (code, state) => { const row = { code, state, version: 0 }; records.set(code, row); return row; },
+    update: async (code, version, state) => { const row = { code, version: version + 1, state }; records.set(code, row); return row; },
+  }, { accounts: async () => ({ id: 'g:1', name: 'Sage Yuria Long Name' }) });
+  const created = await api(write(root, { type: 'create', version: 0 }));
+  const cookie = created.headers.get('set-cookie').split(';')[0];
+  const { code, version } = await created.json();
+  const seated = await api(write(`${root}/${code}`, { type: 'sit', seat: 0, name: '', version }, cookie));
+  assert.equal(seated.status, 200);
+  assert.equal((await seated.json()).seats[0].name, 'Sage Yuria Lon');
+});

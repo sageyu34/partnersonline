@@ -669,11 +669,11 @@ function renderLobby() {
   const availability = SEATS.map(index => {
     const player = seats[index];
     const ownSeat = seat === index;
-    return `<button type="button" class="seat" data-seat="${index}" ${player && !player.bot && !ownSeat ? 'disabled' : ''} style="--seat:${COL[index]}"><strong>${NM[index]}</strong><small>${ownSeat ? 'Your seat' : player?.bot ? 'Bot · take seat' : escape(player?.name ?? 'Open seat')}</small></button>`;
+    return `<button type="button" class="seat" data-seat="${index}" ${player && !player.bot && !ownSeat ? 'disabled' : ''} style="--seat:${COL[index]}"><strong>${player && !player.bot ? escape(player.name) : NM[index]}</strong><small>${ownSeat ? 'Your seat' : player?.bot ? 'Bot · take seat' : player ? 'Player' : 'Open seat'}</small></button>`;
   }).join('');
   const botLevel = `<label class="lv" for="bot-level">Bot level</label><select id="bot-level" data-bot-level>${LEVELS.map((label, index) => `<option value="${index}"${level === index ? ' selected' : ''}>${label}</option>`).join('')}</select>`;
   overlay.innerHTML = `<div class="box lobby"><div class="lobby-body"><p class="eyebrow">Room lobby</p><h2>Pick your seat</h2><p class="teams">Yellow + Blue <span>vs.</span> Green + Red</p>
-    <label class="sr-only" for="player-name">Your name</label><input id="player-name" placeholder="Your name" autocomplete="nickname" maxlength="14" value="${escape(name || seats[seat]?.name || '')}">
+    ${signedIn() ? '' : `<label class="sr-only" for="player-name">Your name</label><input id="player-name" placeholder="Your name" autocomplete="nickname" maxlength="14" value="${escape(name || seats[seat]?.name || '')}">`}
     <div class="seat-grid">${availability}</div>
     ${host ? `<div class="lobby-level">${botLevel}</div>` : '<p class="teams">Waiting for the host to start.</p>'}</div>
     ${host ? `<div class="lobby-actions"><button type="button" data-action="fill" ${seats.every(Boolean) ? 'disabled' : ''}>Fill with bots</button><button class="primary" type="button" data-action="start" ${seats.every(Boolean) && seat >= 0 ? '' : 'disabled'}>Start game</button></div>` : ''}</div>`;
@@ -702,7 +702,7 @@ $('table').addEventListener('click', event => {
   const item = event.target.closest('[data-seat],[data-level],[data-card],[data-pawn],[data-move],[data-action]');
   if (!item) return;
   const data = item.dataset;
-  if (data.seat !== undefined) send('sit', { seat: Number(data.seat), name: $('player-name').value });
+  if (data.seat !== undefined) send('sit', { seat: Number(data.seat), name: $('player-name')?.value ?? '' }); // signed in: the server uses the account name
   if (data.level !== undefined) {
     sound.play('tap');
     level = Number(data.level);

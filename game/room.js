@@ -191,10 +191,12 @@ export function applyAction(current, guest, action, now = Date.now(), ai = defau
       requireAction(SEATS.includes(target), 400, 'Choose a valid seat.');
       requireAction(lobby, 409, 'The game has already started.');
       requireAction(!seats[target]?.guest || seats[target].guest === guest, 409, 'That seat is taken.');
-      requireAction(typeof action.name === 'string', 400, 'Enter a valid name.');
+      // A signed-in player is always seated under their account name; nobody types a name for them.
+      const accountName = typeof action.account?.name === 'string' ? action.account.name.trim().slice(0, 14) : '';
+      requireAction(accountName || typeof action.name === 'string', 400, 'Enter a valid name.');
       if (seat >= 0) seats[seat] = null;
       // `account` is only ever set by the server (from the login cookie): who gets credit on the leaderboards
-      seats[target] = { guest, name: action.name.trim().slice(0, 14) || NM[target], ...(typeof action.account?.id === 'string' && { account: { id: action.account.id, name: String(action.account.name ?? '').slice(0, 14) } }) };
+      seats[target] = { guest, name: accountName || action.name.trim().slice(0, 14) || NM[target], ...(typeof action.account?.id === 'string' && { account: { id: action.account.id, name: String(action.account.name ?? '').slice(0, 14) } }) };
       break;
     }
     case 'voice':
