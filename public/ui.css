@@ -1,0 +1,685 @@
+/* Mobile-first skin for the game screens, built only from the variables in theme.css.
+   It loads after styles.css and replaces its blue look with the landing screen's midnight navy, cream and gold. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html,
+body {
+  overflow-x: hidden; /* nothing may ever scroll sideways; the rules below also stop overflow at its source */
+}
+body {
+  background: radial-gradient(ellipse at 12% 10%, var(--ink-3) 0%, var(--ink) 55%) var(--ink);
+  color: var(--cream);
+  font-family: var(--font-ui);
+}
+
+/* ---- shared controls ---- */
+button {
+  font-family: var(--font-ui);
+  background: var(--ink-3);
+  border: 1px solid var(--line);
+  box-shadow: none;
+  color: var(--cream);
+}
+button:hover:not(:disabled) {
+  background: #2d4372;
+}
+.primary,
+.primary:hover:not(:disabled) {
+  background: var(--gold);
+  border-color: var(--gold-2);
+  color: var(--gold-ink);
+}
+.primary:hover:not(:disabled) {
+  background: var(--gold-2);
+}
+input {
+  background: var(--ink-deep);
+  border: 1px solid var(--line);
+  color: var(--cream);
+}
+.sound-toggle,
+.welcome-sound {
+  background: var(--ink-3);
+  border: 1px solid var(--line);
+  color: var(--cream);
+}
+.eyebrow {
+  color: var(--gold);
+}
+.box h2,
+.lb-head h2 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: var(--cream);
+}
+
+/* ---- the game screen is exactly one screen tall: header, pods, board, status, hand ---- */
+html:has(.table:not([hidden])) {
+  height: 100dvh;
+}
+html:has(.table:not([hidden])) body {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+#app {
+  min-height: 0;
+  min-width: 0;
+}
+.table {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* header: back, room code, (mic), ⋯ */
+.room-header {
+  flex: none;
+  min-height: 48px;
+  gap: 6px;
+  padding: 6px 10px;
+  background: none;
+  border-bottom: 1px solid var(--line-soft);
+}
+.room-home {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--cream);
+  font: 700 19px var(--font-display);
+}
+button.room-home .back-arrow {
+  font-size: 30px;
+}
+.room-home #leave-label {
+  overflow: hidden;
+  max-width: 84px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.room-home.confirm #leave-label {
+  max-width: 120px;
+}
+.room-spacer {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.share {
+  flex: 0 1 auto;
+  min-width: 0;
+  gap: 6px;
+  padding: 6px 10px;
+  background: var(--ink-3);
+  border: 1px solid var(--line);
+  color: var(--gold);
+  font: 700 12px ui-monospace, monospace;
+  letter-spacing: 0.05em;
+}
+#room-code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.room-tools .sound-toggle,
+.room-header .sound-toggle {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  font-size: 20px;
+  line-height: 1;
+}
+
+/* the ⋯ menu */
+.menu {
+  position: absolute;
+  top: 50px;
+  right: 10px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  width: min(250px, calc(100% - 20px));
+  padding: 6px;
+  background: var(--ink-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 14px 34px #000a;
+}
+.menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 0;
+  padding: 11px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--cream);
+  font: 600 15px var(--font-ui);
+  text-align: left;
+}
+.menu button:hover:not(:disabled) {
+  background: var(--ink-3);
+}
+.menu button > [aria-hidden='true'] {
+  flex: none;
+  width: 18px;
+  text-align: center;
+}
+.menu .danger {
+  color: var(--bad);
+}
+#sound[aria-pressed='true'] .menu-label::after {
+  content: ': on';
+}
+#sound[aria-pressed='false'] .menu-label::after {
+  content: ': off';
+}
+#sound[aria-pressed='false'] .sound-waves,
+#sound[aria-pressed='true'] .sound-muted {
+  display: none;
+}
+
+/* voice / invite notices: small dismissible toasts floating over the board, never pushing it down */
+.toast {
+  position: absolute;
+  z-index: 55;
+  top: 52px;
+  left: 10px;
+  right: 10px;
+  margin: 0;
+  padding: 10px 34px 10px 12px;
+  background: var(--ink-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 28px #000a;
+  color: var(--cream-2);
+  font-size: 13px;
+}
+.toast-x {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--cream-3);
+  font-size: 14px;
+}
+.connection {
+  position: absolute;
+  z-index: 50;
+  top: 54px;
+  left: 50%;
+  margin: 0;
+  padding: 5px 12px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: var(--gold);
+  color: var(--gold-ink);
+  font: 700 12px var(--font-ui);
+  white-space: nowrap;
+}
+.connection:empty {
+  display: none;
+}
+
+/* ---- player pods: compact, pinned to the board's corners ---- */
+.row {
+  flex: none;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 8px 4px;
+}
+.row > div {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.row > div:last-child {
+  justify-content: flex-end;
+}
+.pl {
+  max-width: 100%;
+  min-width: 0;
+  gap: 6px;
+  padding: 3px 11px 3px 3px;
+  background: var(--ink-2);
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+}
+.pl.r {
+  padding: 3px 3px 3px 11px;
+}
+.pl .pi {
+  min-width: 0;
+}
+.seat-marker {
+  width: 30px;
+  height: 30px;
+  font-size: 13px;
+}
+.pl .nm {
+  max-width: clamp(56px, 26vw, 120px);
+  font-size: 13px;
+  line-height: 1.15;
+}
+.nm.you {
+  color: var(--gold);
+}
+.cr {
+  gap: 2px;
+  margin-top: 2px;
+}
+.mc,
+.ms {
+  width: 9px;
+  height: 13px;
+  border-radius: 2px;
+}
+.mc::after {
+  width: 5px;
+  height: 5px;
+  margin: -2.5px;
+}
+.ms {
+  background: var(--ink-deep);
+  opacity: 1;
+  border: 1px solid var(--line-soft);
+}
+.mc.inc {
+  margin-left: 4px;
+}
+.pl.r .mc.inc {
+  margin-right: 4px;
+}
+.ball {
+  width: 10px;
+  height: 10px;
+  margin: 0 4px;
+}
+.pl.tn {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 1px var(--gold), 0 0 14px 2px #f5d57666;
+}
+.tn .seat-marker {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+}
+
+/* ---- board: the largest square that fits between the pods ---- */
+#bwrap {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  margin: 0 8px;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  border-radius: 0;
+  overflow: visible;
+  box-shadow: none;
+}
+#bwrap:has(.lobby) {
+  min-height: 0;
+  display: grid;
+}
+#bw {
+  position: relative;
+  width: min(100cqw, 100cqh);
+  height: min(100cqw, 100cqh);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 6px 22px #0009;
+}
+#bw svg {
+  width: 100%;
+  height: 100%;
+}
+@supports not (container-type: size) {
+  #bw {
+    width: 100%;
+    height: auto;
+  }
+  #bw svg {
+    height: auto;
+  }
+}
+.ov {
+  background: #0a142bd9;
+  border-radius: 16px;
+}
+.ov:has(.lobby) {
+  align-items: stretch;
+  background: var(--ink);
+  border: 1px solid var(--line-soft);
+}
+.box {
+  background: var(--ink-2);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  color: var(--cream);
+}
+
+/* status line, last-move and deck */
+.dv {
+  flex: none;
+  min-height: 42px;
+  gap: 8px;
+  padding: 4px 8px;
+}
+.dv::before {
+  background: var(--line-soft);
+}
+.pill {
+  min-width: 0;
+  max-width: calc(100% - 116px);
+  padding: 6px 12px;
+  background: var(--ink-2);
+  border: 1px solid var(--line);
+  color: var(--gold);
+  font-size: 13px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.rp {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  background: var(--ink-2);
+  border: 1px solid var(--line);
+  color: var(--cream);
+  font-size: 18px;
+}
+.dk {
+  flex: none;
+  background: var(--ink-2);
+  border: 1px solid var(--line);
+}
+.choices {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 4px;
+  padding: 0 8px;
+}
+.choices button {
+  margin: 2px;
+  padding: 7px 12px;
+  font-size: 13px;
+}
+
+/* ---- your hand: an overlapping fan; the chosen card lifts and glows gold ---- */
+.cards {
+  flex: none;
+  min-height: 0;
+  gap: 0;
+  align-items: flex-end;
+  --m: calc((var(--n, 4) - 1) / 2); /* the middle of the fan */
+  padding: 22px 8px 14px;
+  background: var(--ink-deep);
+  overflow: visible;
+}
+.cards.mine {
+  border-top: 2px solid var(--seat);
+  background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--seat) 26%, transparent), transparent 70%), var(--ink-deep);
+  box-shadow: none;
+}
+.cards.yel {
+  background: var(--seat);
+}
+.cards .cd:nth-child(1) { --i: 0; }
+.cards .cd:nth-child(2) { --i: 1; }
+.cards .cd:nth-child(3) { --i: 2; }
+.cards .cd:nth-child(4) { --i: 3; }
+.cards .cd:nth-child(5) { --i: 4; }
+.cd {
+  flex: none;
+  width: auto;
+  max-width: none;
+  height: clamp(84px, 16dvh, 140px);
+  aspect-ratio: 140 / 222;
+  margin: 0 0 0 -14px;
+  border-radius: 8px;
+  transform-origin: 50% 100%;
+  transform: translateY(calc((var(--i, 0) - var(--m)) * (var(--i, 0) - var(--m)) * 2px)) rotate(calc((var(--i, 0) - var(--m)) * 4.5deg));
+  transition: transform 0.2s, filter 0.2s;
+}
+.cd:first-child {
+  margin-left: 0;
+}
+.cd img {
+  height: 100%;
+  object-fit: contain;
+  border-radius: 8px;
+}
+.cd:hover:not(:disabled):not(.on) {
+  transform: translateY(-6px) rotate(calc((var(--i, 0) - var(--m)) * 4.5deg));
+}
+.cd.on {
+  z-index: 10;
+  transform: translateY(-20px) rotate(0deg) scale(1.08);
+  filter: drop-shadow(0 0 10px var(--gold)) drop-shadow(0 0 3px var(--gold));
+}
+.cd.on img {
+  box-shadow: 0 0 0 2px var(--gold);
+}
+.cd.es {
+  background: var(--ink-3);
+  border: 1px dashed var(--line);
+  opacity: 0.35;
+}
+
+/* ---- room lobby: scrollable body with a sticky action bar ---- */
+.lobby {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  padding: 0;
+  overflow: hidden;
+  background: var(--ink-2);
+  border: 0;
+  border-radius: 16px;
+  box-shadow: none;
+}
+.lobby-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 14px 8px;
+}
+.lobby .box h2,
+.lobby h2 {
+  margin: 2px 0 4px;
+  font-size: 28px;
+}
+.lobby .teams {
+  color: var(--cream-2);
+  font-size: 13px;
+}
+.lobby input {
+  margin: 8px 0;
+  padding: 10px 12px;
+  font-size: 15px;
+  background: var(--ink-deep);
+  border: 1px solid var(--line);
+  color: var(--cream);
+}
+.seat-grid {
+  gap: 8px;
+}
+.seat-grid button {
+  padding: 8px 10px;
+  background: var(--ink-3);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--seat);
+  border-radius: 10px;
+  color: var(--cream);
+}
+.seat strong {
+  font-size: 14px;
+}
+.seat small {
+  font-size: 12px;
+  color: var(--cream-3);
+}
+.lobby-level {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+.lv {
+  margin: 0;
+  color: var(--cream-2);
+  font-size: 13px;
+  font-weight: 700;
+}
+.lobby-level select {
+  min-width: 150px;
+  padding: 9px 32px 9px 12px;
+  appearance: none;
+  background: var(--ink-deep) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23f5d576' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1 1 5 5 5-5'/%3E%3C/svg%3E") no-repeat right 12px center;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--cream);
+  font: 600 14px var(--font-ui);
+}
+.lobby-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  flex: none;
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--ink-2);
+  border-top: 1px solid var(--line-soft);
+}
+.lobby-actions button {
+  flex: 1 1 0;
+  margin: 0;
+  padding: 12px 10px;
+  font-size: 15px;
+}
+
+/* ---- leaderboard modal ---- */
+.lb {
+  grid-template-columns: minmax(0, 1fr); /* the card may never be wider than the screen, however wide its chip strip is */
+  background: #060d1fd9;
+}
+.lb-card {
+  min-width: 0;
+  max-height: min(640px, 88dvh);
+  background: var(--ink-2);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  color: var(--cream);
+}
+.lb-head h2 {
+  font-size: 1.7rem;
+  letter-spacing: -0.01em;
+}
+.lb-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0;
+  margin: 12px 0 10px;
+  padding: 3px;
+  background: var(--ink-deep);
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+}
+.lb-tabs button {
+  margin: 0;
+  padding: 8px 6px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--cream-3);
+  font: 700 14px var(--font-ui);
+}
+.lb-tabs button.on {
+  background: var(--gold);
+  color: var(--gold-ink);
+}
+.lb-levels {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  margin: 0 -16px 10px;
+  padding: 2px 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.lb-levels::-webkit-scrollbar {
+  display: none;
+}
+.lb-levels button {
+  flex: none;
+  margin: 0;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--ink-3);
+  color: var(--cream-2);
+  font: 600 13px var(--font-ui);
+}
+.lb-levels button.on {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: var(--gold-ink);
+}
+.lb-row:nth-child(odd) {
+  background: var(--line-soft);
+}
+.lb-row.mine {
+  background: #f5d57622;
+  outline: 1px solid var(--gold);
+}
+.lb-rank {
+  color: var(--gold);
+}
+.lb-empty,
+.lb-note {
+  color: var(--cream-3);
+}
+.lb-name {
+  min-width: 0;
+}
+.voice-panel {
+  background: var(--ink-2);
+  border-color: var(--line);
+}
+.account-line,
+.welcome-status {
+  color: var(--cream-3);
+}
+
+/* narrow phones: the room code matters more than the word "Partners" next to the back arrow */
+@media (max-width: 420px) {
+  .room-home:not(.confirm) #leave-label {
+    display: none;
+  }
+  .share {
+    font-size: 13px;
+  }
+}
+@media (max-height: 640px) {
+  .room-header { min-height: 44px; padding: 4px 10px; }
+  .seat-marker { width: 26px; height: 26px; font-size: 12px; }
+  .cd { height: clamp(76px, 15dvh, 110px); }
+  .cards { padding-top: 18px; }
+}

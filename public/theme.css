@@ -1,0 +1,24 @@
+/* One theme for the whole app: the landing screen's midnight navy, warm cream text and soft gold accents.
+   Every screen (home, room lobby, game table, leaderboards, admin) reads these variables. */
+:root {
+  --ink: #101b38;            /* deep midnight navy: page background */
+  --ink-2: #18264a;          /* raised surfaces: cards, modals, pods */
+  --ink-3: #24375f;          /* controls and hovered surfaces */
+  --ink-deep: #0a142b;       /* inputs and wells */
+  --line: #4a5b82;           /* borders */
+  --line-soft: #ffffff1f;    /* hairlines */
+  --cream: #fff3d6;          /* headings and primary text */
+  --cream-2: #d4dcf4;        /* body text */
+  --cream-3: #b6c5e7;       /* secondary text */
+  --gold: #f5d576;           /* primary accent */
+  --gold-2: #ffe8a6;         /* accent hover / highlights */
+  --gold-ink: #1e2743;       /* text on gold */
+  --good: #7fd99a;
+  --bad: #ff8a80;
+  --glow: 0 0 0 2px var(--gold), 0 0 18px 4px #f5d57688;
+  --radius: 14px;
+  --font-display: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+  --font-ui: 'Avenir Next', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --bg: var(--ink);
+  --fg: var(--cream);
+}

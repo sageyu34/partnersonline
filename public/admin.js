@@ -149,31 +149,55 @@ async function act(user, action, extra = {}) {
   }
 }
 
+/** A bottom sheet of actions (opened by a card's ⋮ button). Each item is [label, handler, danger?]. */
+function openSheet(title, items) {
+  const back = el('div', 'sheet-back');
+  const sheet = el('div', 'sheet');
+  sheet.setAttribute('role', 'menu');
+  const close = () => { back.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = event => { if (event.key === 'Escape') close(); };
+  sheet.append(el('h3', '', title));
+  for (const [label, handler, danger] of items) {
+    const button = el('button', danger ? 'danger' : '', label);
+    button.type = 'button';
+    button.setAttribute('role', 'menuitem');
+    button.addEventListener('click', () => { close(); handler(); });
+    sheet.append(button);
+  }
+  back.addEventListener('click', event => { if (event.target === back) close(); });
+  document.addEventListener('keydown', onKey);
+  back.append(sheet);
+  document.body.append(back);
+}
+
 function userCard(user) {
   const card = el('div', 'user');
   const top = el('div', 'top');
+  const who = el('div', 'who');
   const name = el('strong', '', user.name);
   if (user.admin) name.append(el('span', 'badge ok', 'admin'));
   if (user.banned) name.append(el('span', 'badge bad', 'suspended'));
   if (user.hasSave) name.append(el('span', 'badge', 'saved game'));
-  top.append(name, el('span', 'dim', user.id));
+  who.append(name, el('div', 'dim', user.id));
+  const items = [
+    ['Activity', () => { openTab('events'); loadEvents(user); }],
+    ['Rename', () => { const next = prompt(`New name for ${user.name} (2-14 characters)`, user.name); if (next) act(user, 'rename', { name: next }); }],
+    [user.banned ? 'Reinstate' : 'Suspend', () => { if (user.banned || confirm(`Suspend ${user.name}? They are signed out and cannot sign in.`)) act(user, user.banned ? 'unban' : 'ban'); }, !user.banned],
+    ['Sign out everywhere', () => act(user, 'sign-out')],
+  ];
+  if (user.hasSave) items.push(['Delete saved game', () => act(user, 'delete-save')]);
+  items.push(
+    ['Reset stats', () => { if (confirm(`Remove ${user.name} from the leaderboards (reset their wins and games)?`)) act(user, 'reset-stats'); }, true],
+    ['Delete account', () => { if (confirm(`Permanently delete ${user.name}'s account, stats and saved game?`)) act(user, 'delete'); }, true],
+  );
+  const more = el('button', 'more', '⋮');
+  more.type = 'button';
+  more.setAttribute('aria-haspopup', 'menu');
+  more.setAttribute('aria-label', `More actions for ${user.name}`);
+  more.addEventListener('click', () => openSheet(user.name, items));
+  top.append(who, more);
   card.append(top, el('div', 'dim', `Joined ${when(user.created)} · Last seen ${when(user.lastSeen)}`),
     el('div', 'dim', `Ranked: ${user.wins}/${user.games} wins · Vs bots: ${user.botWins}/${user.botGames} wins`));
-  const actions = el('div', 'actions');
-  const add = (label, handler, danger = false) => {
-    const button = el('button', danger ? 'danger' : '', label);
-    button.type = 'button';
-    button.addEventListener('click', handler);
-    actions.append(button);
-  };
-  add('Activity', () => { openTab('events'); loadEvents(user); });
-  add('Rename', () => { const next = prompt(`New name for ${user.name} (2-14 characters)`, user.name); if (next) act(user, 'rename', { name: next }); });
-  add(user.banned ? 'Reinstate' : 'Suspend', () => { if (user.banned || confirm(`Suspend ${user.name}? They are signed out and cannot sign in.`)) act(user, user.banned ? 'unban' : 'ban'); }, !user.banned);
-  add('Sign out everywhere', () => act(user, 'sign-out'));
-  if (user.hasSave) add('Delete saved game', () => act(user, 'delete-save'));
-  add('Reset stats', () => { if (confirm(`Remove ${user.name} from the leaderboards (reset their wins and games)?`)) act(user, 'reset-stats'); }, true);
-  add('Delete account', () => { if (confirm(`Permanently delete ${user.name}'s account, stats and saved game?`)) act(user, 'delete'); }, true);
-  card.append(actions);
   return card;
 }
 

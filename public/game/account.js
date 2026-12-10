@@ -251,6 +251,7 @@ function drawBoard() {
       chip.addEventListener('click', () => { botLevel = index; drawBoard(); });
       return chip;
     }));
+    levels.querySelector('.on')?.scrollIntoView?.({ inline: 'center', block: 'nearest' });
   }
   const list = $('lb-list');
   list.replaceChildren();

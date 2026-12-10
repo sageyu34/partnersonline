@@ -4,30 +4,42 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex, nofollow">
-    <meta name="theme-color" content="#06245c">
+    <meta name="theme-color" content="#101b38">
     <title>Partners admin</title>
+    <link rel="stylesheet" href="/theme.css">
     <style>
-      :root { color-scheme: dark; --bg: #06245c; --card: #0d3578; --line: #3d63a3; --text: #fff; --dim: #b6c5e7; --ok: #7fd99a; --bad: #ff8a80; }
+      :root { color-scheme: dark; --card: var(--ink-2); --text: var(--cream); --dim: var(--cream-3); --ok: var(--good); }
       * { box-sizing: border-box; }
-      body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, sans-serif; }
+      html, body { overflow-x: hidden; }
+      body { margin: 0; background: radial-gradient(ellipse at 12% 0%, var(--ink-3) 0%, var(--ink) 55%) var(--ink); color: var(--text); font: 15px/1.45 var(--font-ui); min-height: 100dvh; }
       main { max-width: 900px; margin: 0 auto; padding: 14px 14px 60px; }
-      h1 { font-size: 1.3rem; margin: 6px 0 12px; }
-      h2 { font-size: 1.05rem; margin: 18px 0 8px; }
+      h1 { font: 700 2rem/1.1 var(--font-display); letter-spacing: -.02em; color: var(--cream); margin: 6px 0 12px; }
+      h2 { font: 700 1.2rem var(--font-display); color: var(--cream); margin: 18px 0 8px; }
       button, input, textarea { font: inherit; }
-      button { padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line); background: #164a97; color: #fff; cursor: pointer; }
-      button:hover:not(:disabled) { background: #1f5cb8; }
-      button.danger { border-color: #b3554d; background: #6b2420; }
-      button.on { background: #2a8de0; border-color: #fff; }
+      button { padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--ink-3); color: var(--cream); cursor: pointer; }
+      button:hover:not(:disabled) { background: #2d4372; }
+      button.danger { border-color: #b3554d; background: #4a1f20; color: #ffd7d3; }
+      button.on { background: var(--gold); border-color: var(--gold); color: var(--gold-ink); }
       button:disabled { opacity: .5; cursor: default; }
-      input, textarea { width: 100%; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: #082a66; color: #fff; }
+      input, textarea { width: 100%; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--ink-deep); color: var(--cream); }
+      a { color: var(--gold); }
       [hidden] { display: none !important; }
-      nav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+      /* underline tab bar: one scrollable row */
+      nav { display: flex; gap: 2px; margin: 0 -14px 14px; padding: 0 14px; overflow-x: auto; border-bottom: 1px solid var(--line-soft); scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+      nav::-webkit-scrollbar { display: none; }
+      nav button { flex: none; padding: 11px 14px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--dim); font-weight: 600; white-space: nowrap; }
+      nav button:hover:not(:disabled) { background: none; color: var(--cream); }
+      nav button.on { background: none; color: var(--gold); border-bottom-color: var(--gold); }
       .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-      .stat, .user, .row { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
-      .stat b { display: block; font-size: 1.6rem; }
+      .stat, .user, .row { background: var(--card); border: 1px solid var(--line-soft); border-radius: 14px; padding: 10px 12px; }
+      .stat b { display: block; font: 700 1.7rem var(--font-display); color: var(--gold); }
       .stat span, .dim { color: var(--dim); font-size: .85rem; }
       .user { margin-bottom: 8px; }
-      .user .top { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; justify-content: space-between; }
+      .user .top { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; justify-content: space-between; }
+      .user .who { flex: 1 1 0; min-width: 0; }
+      .user .who strong { overflow-wrap: anywhere; }
+      .user .who .dim { overflow-wrap: anywhere; }
+      .more { flex: none; width: 36px; height: 36px; padding: 0; border-radius: 50%; font-size: 20px; line-height: 1; }
       .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .75rem; border: 1px solid var(--line); margin-left: 4px; }
       .badge.bad { color: var(--bad); border-color: var(--bad); }
       .badge.live { color: #0b2a14; background: var(--ok); border-color: var(--ok); font-weight: 700; }
@@ -35,12 +47,20 @@
       .badge.ok { color: var(--ok); border-color: var(--ok); }
       .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
       .row { display: grid; grid-template-columns: 9.5em 7em 1fr; gap: 8px; margin-bottom: 4px; padding: 6px 10px; font-size: .88rem; }
-      .bar { display: flex; gap: 8px; margin-bottom: 10px; }
+      .bar { display: flex; gap: 8px; margin-bottom: 10px; overflow-x: auto; scrollbar-width: none; }
+      .bar button { flex: none; }
       .msg { color: var(--ok); min-height: 1.4em; }
       .err { color: var(--bad); }
       label { display: block; margin: 10px 0 4px; color: var(--dim); }
       .inline { display: flex; align-items: center; gap: 8px; margin: 10px 0; color: var(--text); }
       .inline input { width: auto; }
+      /* the ⋮ action sheet */
+      .sheet-back { position: fixed; inset: 0; z-index: 90; background: #060d1fb3; display: flex; align-items: flex-end; justify-content: center; }
+      .sheet { width: min(480px, 100%); max-height: 80dvh; overflow-y: auto; padding: 8px 8px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--ink-2); border: 1px solid var(--line); border-bottom: 0; border-radius: 20px 20px 0 0; box-shadow: 0 -12px 40px #000a; }
+      .sheet h3 { margin: 10px 12px 6px; font: 700 1.25rem var(--font-display); color: var(--cream); overflow-wrap: anywhere; }
+      .sheet button { display: block; width: 100%; padding: 14px 12px; border: 0; border-radius: 10px; background: none; text-align: left; font-weight: 600; }
+      .sheet button.danger { background: none; color: var(--bad); }
+      .sheet button:hover:not(:disabled) { background: var(--ink-3); }
       @media (max-width: 560px) { .row { grid-template-columns: 1fr; } }
     </style>
   </head>
@@ -50,8 +70,8 @@
       <p id="gate" class="dim">Loading…</p>
       <div id="g-btn"></div>
       <section id="panel" hidden>
-        <p class="dim"><span id="who"></span> · <a href="/" style="color:#9cc8ff">Back to the game</a></p>
-        <nav>
+        <p class="dim"><span id="who"></span> · <a href="/">Back to the game</a></p>
+        <nav aria-label="Admin sections">
           <button data-tab="overview" class="on">Overview</button>
           <button data-tab="rooms">Rooms</button>
           <button data-tab="users">Accounts</button>

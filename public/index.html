@@ -64,8 +64,10 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="Partners">
     <meta name="apple-mobile-web-app-status-bar-style" content="black">
-    <meta name="theme-color" content="#06245c">
+    <meta name="theme-color" content="#101b38">
+    <link rel="stylesheet" href="/theme.css">
     <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/ui.css">
     <script type="module" src="/game/app.js"></script>
   </head>
   <body>
@@ -136,35 +138,42 @@
       </div>
       <section id="table" class="table" aria-label="Partners game room" hidden>
         <header class="room-header">
-          <button id="leave" class="room-home" type="button" aria-label="Back to home"><span class="back-arrow" aria-hidden="true">‹</span><img src="/assets/icon.webp" alt="" width="30" height="30"> <span id="leave-label">Partners</span></button>
-          <div class="room-tools">
-            <button id="share" class="share" type="button" aria-expanded="false" aria-controls="invite-panel"><span id="room-code"></span><span aria-hidden="true">↗</span><span class="sr-only">Invite options</span></button>
-            <button id="save-game" class="sound-toggle" type="button" aria-label="Save this game" title="Save this game to replay later" hidden>💾</button>
-            <button id="mic" class="sound-toggle mic-toggle" type="button" data-state="idle" aria-label="Join voice chat" title="Join voice chat" hidden>
-              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="9" y="3" width="6" height="11" rx="3"/>
-                <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>
-                <path class="mic-slash" d="M4 4l16 16"/>
-              </svg>
-            </button>
-            <button id="voice-more" class="sound-toggle" type="button" aria-label="Voice chat options" aria-expanded="false" title="Voice chat options" hidden>⋯</button>
-            <button id="sound" class="sound-toggle" type="button" aria-label="Game sound" aria-pressed="true" title="Mute game sound">
-              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M3 9h4l5-4v14l-5-4H3z"/>
-                <path class="sound-waves" d="M16 9a4.2 4.2 0 0 1 0 6m2.5-8.5a7.8 7.8 0 0 1 0 11"/>
-                <path class="sound-muted" d="m16 10 4 4m0-4-4 4"/>
-              </svg>
-            </button>
-          </div>
+          <button id="leave" class="room-home" type="button" aria-label="Back to home"><span class="back-arrow" aria-hidden="true">‹</span><img src="/assets/icon.webp" alt="" width="26" height="26"> <span id="leave-label">Partners</span></button>
+          <button id="share" class="share" type="button" aria-expanded="false" aria-controls="invite-panel"><span id="room-code"></span><span aria-hidden="true">↗</span><span class="sr-only">Invite options</span></button>
+          <span class="room-spacer"></span>
+          <button id="mic" class="sound-toggle mic-toggle" type="button" data-state="idle" aria-label="Join voice chat" title="Join voice chat" hidden>
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="9" y="3" width="6" height="11" rx="3"/>
+              <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>
+              <path class="mic-slash" d="M4 4l16 16"/>
+            </svg>
+          </button>
+          <button id="menu-btn" class="sound-toggle" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="menu" aria-label="More options" title="More options">⋯</button>
         </header>
-        <div id="invite-panel" class="voice-panel invite-panel" hidden>
+        <div id="menu" class="menu" role="menu" hidden>
+          <button id="sound" type="button" role="menuitem" aria-label="Game sound" aria-pressed="true" title="Mute game sound">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 9h4l5-4v14l-5-4H3z"/>
+              <path class="sound-waves" d="M16 9a4.2 4.2 0 0 1 0 6m2.5-8.5a7.8 7.8 0 0 1 0 11"/>
+              <path class="sound-muted" d="m16 10 4 4m0-4-4 4"/>
+            </svg>
+            <span class="menu-label">Sound</span>
+          </button>
+          <button id="voice-more" type="button" role="menuitem" aria-expanded="false" title="Voice chat options" hidden><span aria-hidden="true">🎙</span><span class="menu-label">Voice chat</span></button>
+          <button id="save-game" type="button" role="menuitem" title="Save this game to replay later" hidden><span aria-hidden="true">💾</span><span class="menu-label">Save this game</span></button>
+          <button id="reset" type="button" role="menuitem" class="danger" hidden>Reset game</button>
+        </div>
+        <p id="connection" class="connection" role="status"></p>
+        <div id="invite-panel" class="voice-panel invite-panel toast" hidden>
+          <button class="toast-x" type="button" data-close="invite-panel" aria-label="Dismiss">✕</button>
           <div class="voice-actions">
             <button id="invite-room" type="button">Invite to room</button>
             <button id="invite-app" type="button">Invite to Partners</button>
           </div>
           <p id="invite-status" role="status"></p>
         </div>
-        <div id="voice-panel" class="voice-panel" hidden>
+        <div id="voice-panel" class="voice-panel toast" hidden>
+          <button class="toast-x" type="button" data-close="voice-panel" aria-label="Dismiss">✕</button>
           <p id="voice-status" role="status"></p>
           <div class="voice-actions">
             <button id="voice-leave" type="button">Leave voice</button>
@@ -188,10 +197,6 @@
         </div>
         <div id="ch" class="choices"></div>
         <div id="hd" class="cards" aria-label="Your cards"></div>
-        <footer class="room-footer">
-          <span id="connection" role="status"></span>
-          <button id="reset" type="button" hidden>Reset game</button>
-        </footer>
       </section>
     </main>
   </body>

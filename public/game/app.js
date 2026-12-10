@@ -536,6 +536,7 @@ function renderHand() {
   ]);
   if (swapping && ready[(seat + 2) % 4]) cards.push(`<span class="cd inc"><img src="${IMG.back}" alt="Card from your partner"></span>`);
   while (cards.length < 4) cards.push('<span class="cd es" aria-hidden="true"></span>');
+  hand.style.setProperty('--n', String(cards.length)); // the fan is centred on however many cards there are
   hand.innerHTML = cards.join('');
 }
 
@@ -670,11 +671,12 @@ function renderLobby() {
     const ownSeat = seat === index;
     return `<button type="button" class="seat" data-seat="${index}" ${player && !player.bot && !ownSeat ? 'disabled' : ''} style="--seat:${COL[index]}"><strong>${NM[index]}</strong><small>${ownSeat ? 'Your seat' : player?.bot ? 'Bot · take seat' : escape(player?.name ?? 'Open seat')}</small></button>`;
   }).join('');
-  overlay.innerHTML = `<div class="box lobby"><p class="eyebrow">Room lobby</p><h2>Pick your seat</h2><p class="teams">Yellow + Blue <span>vs.</span> Green + Red</p>
+  const botLevel = `<label class="lv" for="bot-level">Bot level</label><select id="bot-level" data-bot-level>${LEVELS.map((label, index) => `<option value="${index}"${level === index ? ' selected' : ''}>${label}</option>`).join('')}</select>`;
+  overlay.innerHTML = `<div class="box lobby"><div class="lobby-body"><p class="eyebrow">Room lobby</p><h2>Pick your seat</h2><p class="teams">Yellow + Blue <span>vs.</span> Green + Red</p>
     <label class="sr-only" for="player-name">Your name</label><input id="player-name" placeholder="Your name" autocomplete="nickname" maxlength="14" value="${escape(name || seats[seat]?.name || '')}">
     <div class="seat-grid">${availability}</div>
-    ${host ? `<div class="lv">Bot level: ${LEVELS.map((label, index) => `<button type="button" data-level="${index}" class="${level === index ? 'sel' : ''}" aria-pressed="${level === index}">${label}</button>`).join('')}</div>
-    <div class="lobby-actions"><button type="button" data-action="fill" ${seats.every(Boolean) ? 'disabled' : ''}>Fill with bots</button><button class="primary" type="button" data-action="start" ${seats.every(Boolean) && seat >= 0 ? '' : 'disabled'}>Start game</button></div>` : '<p class="teams">Waiting for the host to start.</p>'}</div>`;
+    ${host ? `<div class="lobby-level">${botLevel}</div>` : '<p class="teams">Waiting for the host to start.</p>'}</div>
+    ${host ? `<div class="lobby-actions"><button type="button" data-action="fill" ${seats.every(Boolean) ? 'disabled' : ''}>Fill with bots</button><button class="primary" type="button" data-action="start" ${seats.every(Boolean) && seat >= 0 ? '' : 'disabled'}>Start game</button></div>` : ''}</div>`;
   if (caret !== null) {
     $('player-name').focus();
     $('player-name').setSelectionRange(caret, caret);
@@ -721,6 +723,13 @@ $('table').addEventListener('click', event => {
   if (data.action === 'swap') send('swap', { card: selected });
   if (['fill', 'pass', 'reset'].includes(data.action)) send(data.action);
 });
+$('table').addEventListener('change', event => {
+  if (!(event.target instanceof HTMLSelectElement) || event.target.id !== 'bot-level') return;
+  sound.play('tap');
+  level = Number(event.target.value);
+  renderLobby();
+  $('bot-level')?.focus();
+});
 $('table').addEventListener('keydown', event => {
   if (!(event.target instanceof Element) || !['Enter', ' '].includes(event.key)) return;
   const marble = event.target.closest('[data-pawn][tabindex="0"]');
@@ -749,6 +758,34 @@ $('voice-more').addEventListener('click', () => {
 $('voice-leave').addEventListener('click', () => { sound.play('tap'); voice.leave(); });
 $('voice-mute-all').addEventListener('click', () => { sound.play('tap'); send('voice', { muted: true }); });
 $('voice-unmute-all').addEventListener('click', () => { sound.play('tap'); send('voice', { muted: false }); });
+// The header's ⋯ menu (sound, voice, save, reset) and the dismissible toasts (voice, invite).
+const menu = $('menu');
+const setMenu = open => {
+  menu.hidden = !open;
+  $('menu-btn').setAttribute('aria-expanded', String(open));
+};
+$('menu-btn').addEventListener('click', event => {
+  event.stopPropagation();
+  setMenu(menu.hidden);
+});
+menu.addEventListener('click', event => {
+  const button = event.target instanceof Element ? event.target.closest('button') : null;
+  if (button && !(button.id === 'reset' && resetTimer)) setMenu(false); // Reset stays open for its "Confirm reset" tap
+});
+document.addEventListener('click', event => {
+  if (!menu.hidden && event.target instanceof Element && !menu.contains(event.target)) setMenu(false);
+});
+const closeToast = id => {
+  $(id).hidden = true;
+  for (const toggle of [$('share'), $('voice-more')]) if (toggle.getAttribute('aria-controls') === id || (id === 'voice-panel' && toggle.id === 'voice-more')) toggle.setAttribute('aria-expanded', 'false');
+};
+for (const button of document.querySelectorAll('[data-close]')) button.addEventListener('click', () => closeToast(button.dataset.close));
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  setMenu(false);
+  closeToast('voice-panel');
+  closeToast('invite-panel');
+});
 $('voice-toggle').addEventListener('click', () => { sound.play('tap'); send('voice', { on: !room.voice.on }); });
 addEventListener('pagehide', () => voice.leave(false));
 $('reset').addEventListener('click', () => {
